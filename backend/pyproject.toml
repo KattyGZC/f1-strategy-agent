@@ -6,6 +6,7 @@ authors = [{ name = "KattyGZC" }]
 requires-python = ">=3.12"
 dependencies = [
     "alembic>=1.20.1",
+    "anthropic>=2.12.0",
     "fastapi>=0.162.0",
     "httpx2>=2.16.0",
     "psycopg[binary,pool]>=3.3.6",
@@ -88,8 +89,8 @@ name = "Domain and application import no SDK or framework"
 type = "forbidden"
 source_modules = ["f1_strategy.domain", "f1_strategy.application"]
 forbidden_modules = [
-    "alembic", "fastapi", "httpx2", "psycopg", "psycopg_pool", "pydantic", "pydantic_settings",
-    "pymongo", "redis", "uvicorn",
+    "alembic", "anthropic", "fastapi", "httpx2", "psycopg", "psycopg_pool", "pydantic",
+    "pydantic_settings", "pymongo", "redis", "uvicorn",
 ]
 
 [[tool.importlinter.contracts]]
@@ -97,8 +98,8 @@ name = "Each SDK is imported by its own adapter only"
 type = "forbidden"
 source_modules = ["f1_strategy"]
 forbidden_modules = [
-    "alembic", "fastapi", "httpx2", "psycopg", "psycopg_pool", "pydantic_settings", "pymongo",
-    "redis",
+    "alembic", "anthropic", "fastapi", "httpx2", "psycopg", "psycopg_pool", "pydantic_settings",
+    "pymongo", "redis",
 ]
 allow_indirect_imports = true
 ignore_imports = [
@@ -106,6 +107,7 @@ ignore_imports = [
     "f1_strategy.adapters.migrations.** -> alembic",
     "f1_strategy.adapters.http.** -> fastapi",
     "f1_strategy.adapters.openf1 -> httpx2",
+    "f1_strategy.adapters.language_model -> anthropic",
     "f1_strategy.adapters.clean_store -> psycopg",
     "f1_strategy.adapters.clean_store -> psycopg_pool",
     "f1_strategy.adapters.settings -> pydantic_settings",
