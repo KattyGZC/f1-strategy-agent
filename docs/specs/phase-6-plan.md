@@ -60,12 +60,12 @@ Verification: `make check` with no credentials. Files: `adapters/settings.py`, `
 
 #### T4. The Anthropic adapter
 
-- [ ] Add `anthropic` (approved in ADR 0021); `adapters/language_model.py` is its only importer, with an import-linter contract.
-- [ ] Map a streamed turn to the port's events: text deltas, `citations_delta` with `search_result_location`, tool calls, the stop reason and the usage (input, cache write, cache read, output).
-- [ ] Tool results as `search_result` blocks with citations on; `cache_control` on tools, system and the last input block; the model, `max_tokens`, retries and timeout from settings.
-- [ ] Errors: the spend limit (both documented shapes), overloaded or failing after retries (`model_unavailable`), `refusal` (`model_refused`), any other 400 (`internal_error`). Unknown event types ignored.
-- [ ] Tests against recorded responses. **Ask first:** recording them is one short live session that spends a few cents.
-- [ ] Settings moved from T3: the keys as `SecretStr` required only when enabled, `ASSISTANT_MODEL`, `ASSISTANT_MAX_OUTPUT_TOKENS`, `ASSISTANT_MODEL_MAX_RETRIES`, `ASSISTANT_MODEL_TIMEOUT_S`, `ASSISTANT_ANSWER_TIMEOUT_S`, `ASSISTANT_MAX_TOOL_ROUNDS`, `ASSISTANT_TOOL_MAX_ROWS`; they refuse an SDK timeout that is not below the answer's (ADR 0021). `services.py` builds the answer with T2's tools when enabled, in place of T3's refusal to start.
+- [x] Add `anthropic` (approved in ADR 0021); `adapters/language_model.py` is its only importer, with an import-linter contract.
+- [x] Map a streamed turn to the port's events: text deltas, `citations_delta` with `search_result_location`, tool calls, the stop reason and the usage (input, cache write, cache read, output).
+- [x] Tool results as `search_result` blocks with citations on; `cache_control` on tools, system and the last input block; the model, `max_tokens`, retries and timeout from settings.
+- [x] Errors: the spend limit (both documented shapes), overloaded or failing after retries (`model_unavailable`), `refusal` (`model_refused`), any other 400 (`internal_error`). Unknown event types ignored.
+- [ ] Tests against recorded responses. **Ask first:** recording them is one short live session that spends a few cents. Until then, the streams under `tests/fixtures/anthropic/` are written by hand in the documented format, and the recording replaces them under the same names.
+- [x] Settings moved from T3: the keys as `SecretStr` required only when enabled, `ASSISTANT_MODEL`, `ASSISTANT_MAX_OUTPUT_TOKENS`, `ASSISTANT_MODEL_MAX_RETRIES`, `ASSISTANT_MODEL_TIMEOUT_S`, `ASSISTANT_ANSWER_TIMEOUT_S`, `ASSISTANT_MAX_TOOL_ROUNDS`, `ASSISTANT_TOOL_MAX_ROWS`, and `ASSISTANT_MODEL_EFFORT` (ADR 0021, the turn's record); they refuse an SDK timeout that is not below the answer's (ADR 0021). `services.py` builds the answer with T2's tools when enabled, in place of T3's refusal to start.
 
 Verification: `make check` with no credentials. Files: `adapters/language_model.py`, `adapters/settings.py`, `adapters/http/services.py`, the recordings under `tests/fixtures/`, its test, `pyproject.toml`, `uv.lock`. Size M. Depends on T1. Highest provider risk: if the citations do not arrive as ADR 0021 quotes, ADR 0021 is revisited here, before the tab relies on them.
 
