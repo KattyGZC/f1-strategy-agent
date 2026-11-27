@@ -93,10 +93,17 @@ class ToolCall:
     arguments: Mapping[str, object]
 
 
+type TurnRecord = tuple[Mapping[str, object], ...]
+
+
 @dataclass(frozen=True)
 class TurnEnd:
+    """`record` is the provider's own record of the turn, its reasoning included, which it needs
+    back unchanged in the next turn's transcript; the loop only carries it."""
+
     stop_reason: StopReason
     usage: TokenUsage
+    record: TurnRecord = ()
 
 
 type ModelEvent = TextDelta | CitationDelta | ToolCall | TurnEnd
@@ -151,6 +158,7 @@ class Question:
 class ModelTurn:
     text: str
     tool_calls: tuple[ToolCall, ...]
+    record: TurnRecord = ()
 
 
 @dataclass(frozen=True)
@@ -306,7 +314,7 @@ class _Answer:
                     case ToolCall():
                         calls.append(event)
                     case _:
-                        turn = ModelTurn("".join(text), tuple(calls))
+                        turn = ModelTurn("".join(text), tuple(calls), event.record)
                         return _TurnOutcome(turn, event.stop_reason)
         raise RuntimeError("the model's turn ended without a TurnEnd")
 
