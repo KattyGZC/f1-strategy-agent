@@ -1182,7 +1182,8 @@ main {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
-  padding-left: 1.25rem;
+  padding: 0;
+  list-style: none;
 }
 
 .source-row dd {
