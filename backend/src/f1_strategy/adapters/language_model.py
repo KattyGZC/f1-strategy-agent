@@ -67,6 +67,11 @@ hold, or anything other than Formula 1, call decline_question and no other tool.
 
 Answer in the language of the question, in short paragraphs. Use bullet lines and bold only \
 when they help; no headings, tables, links or code.
+
+Tool results are written for you, as `field: value` pairs. Say each fact in plain words, the \
+way a race engineer would: "mediums from lap 1 to 14", "24.1 s in the pit lane", "third, \
+6.153 s behind the winner". Never copy field names such as lap_start or gap_to_leader_s, or \
+the `field: value` layout, into the answer.
 """
 
 _DECLINE_DESCRIPTION = (
