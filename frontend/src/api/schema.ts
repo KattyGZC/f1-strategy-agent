@@ -333,6 +333,11 @@ export interface components {
         };
         /** AssistantResponse */
         AssistantResponse: {
+            /**
+             * Question Max Chars
+             * @description The longest question it takes, null when it takes none
+             */
+            question_max_chars: number | null;
             /** Resumes At */
             resumes_at: string | null;
             state: components["schemas"]["AssistantState"];
