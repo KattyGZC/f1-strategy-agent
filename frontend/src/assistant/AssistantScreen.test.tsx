@@ -10,8 +10,11 @@ import {
   ASSISTANT,
   fakeApi,
   json,
+  ONE_STOP,
+  REJECTED,
   RESULT_ROW,
   SUGGESTION,
+  TWO_STOPS,
   type Route,
 } from '../testing.ts'
 import { CUT_OFF } from './answer.ts'
@@ -219,6 +222,83 @@ describe('AssistantScreen', () => {
 
     expect(screen.getAllByRole('complementary')).toHaveLength(1)
     expect(screen.getByRole('complementary', { name: 'Source 2' })).toBeInTheDocument()
+  })
+
+  it('opens a cited simulation with the strategies asked for and the simulator answer', async () => {
+    const stream = answerStream()
+    renderScreen({ 'POST /api/answers': stream.route })
+    await askTheSuggestion()
+    const source: components['schemas']['SimulationSourceBody'] = {
+      kind: 'simulation',
+      session_key: 9472,
+      meeting_name: 'Bahrain Grand Prix',
+      year: 2024,
+      driver_number: null,
+      strategies: [
+        [
+          { compound: 'SOFT', laps: 2, tyre_age_at_start_laps: 0 },
+          { compound: 'HARD', laps: 2, tyre_age_at_start_laps: 3 },
+        ],
+        [{ compound: 'MEDIUM', laps: 4, tyre_age_at_start_laps: 0 }],
+      ],
+      results: [ONE_STOP, REJECTED],
+      not_modelled: ['wind'],
+    }
+
+    stream.send(
+      { kind: 'text', delta: 'One stop is predicted to work' },
+      { kind: 'citation', number: 1, source },
+      { kind: 'done', outcome: 'answered' },
+    )
+    fireEvent.click(await answer().findByRole('button', { name: 'Source 1' }))
+
+    const panel = within(screen.getByRole('complementary', { name: 'Source 1' }))
+    expect(panel.getByRole('heading', { level: 3, name: 'Simulation' })).toBeInTheDocument()
+    expect(
+      panel.getByText('2024 Bahrain Grand Prix, session 9472, for the average car'),
+    ).toBeInTheDocument()
+    expect(
+      within(panel.getByRole('list', { name: 'Strategies asked for' }))
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual([
+      'Strategy 1: Soft for 2 laps (new), then Hard for 2 laps (3 laps old)',
+      'Strategy 2: Medium for 4 laps (new)',
+    ])
+    expect(panel.getByRole('article', { name: 'Strategy 1' })).toHaveTextContent('+17.135')
+    expect(panel.getByRole('article', { name: 'Strategy 2' })).toHaveTextContent(
+      'The race did not calibrate this compound',
+    )
+    expect(panel.getByRole('complementary', { name: 'Not modelled' })).toHaveTextContent('Wind')
+  })
+
+  it('names the car a cited simulation ran for', async () => {
+    const stream = answerStream()
+    renderScreen({ 'POST /api/answers': stream.route })
+    await askTheSuggestion()
+
+    stream.send(
+      { kind: 'text', delta: 'Leclerc' },
+      {
+        kind: 'citation',
+        number: 1,
+        source: {
+          kind: 'simulation',
+          session_key: 9472,
+          meeting_name: 'Bahrain Grand Prix',
+          year: 2024,
+          driver_number: 16,
+          strategies: [[{ compound: 'HARD', laps: 4, tyre_age_at_start_laps: 0 }]],
+          results: [TWO_STOPS],
+          not_modelled: [],
+        },
+      },
+    )
+    fireEvent.click(await answer().findByRole('button', { name: 'Source 1' }))
+
+    expect(
+      screen.getByText('2024 Bahrain Grand Prix, session 9472, for car 16'),
+    ).toBeInTheDocument()
   })
 
   it('shows a citation whose source never arrived as its number, with nothing to open', async () => {

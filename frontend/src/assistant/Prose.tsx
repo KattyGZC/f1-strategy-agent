@@ -1,9 +1,9 @@
-import type { Piece, RowSource } from './answer.ts'
+import type { Piece, Source } from './answer.ts'
 import { blocksOf, type Inline } from './prose.ts'
 
 interface Props {
   pieces: readonly Piece[]
-  sources: ReadonlyMap<number, RowSource>
+  sources: ReadonlyMap<number, Source>
   opened: number | null
   onCite(number: number): void
 }

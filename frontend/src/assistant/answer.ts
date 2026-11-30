@@ -3,7 +3,7 @@ import type { components } from '../api/schema.ts'
 import type { AnswerEvent } from './events.ts'
 
 type Schemas = components['schemas']
-export type RowSource = Schemas['RowSourceBody']
+export type Source = Schemas['SourceBody']
 
 /** The answer's prose as it arrived: text, and the citations at the points they cite. */
 export type Piece = { kind: 'text'; text: string } | { kind: 'citation'; number: number }
@@ -24,7 +24,7 @@ export interface Answer {
   steps: readonly Step[]
   pieces: readonly Piece[]
   /** Each citation's source, by its number; the API sends it the first time the number appears. */
-  sources: ReadonlyMap<number, RowSource>
+  sources: ReadonlyMap<number, Source>
   declined: Schemas['DeclineReason'] | null
   ending: Ending
 }

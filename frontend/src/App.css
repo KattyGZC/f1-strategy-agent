@@ -1168,7 +1168,7 @@ main {
   padding: 1.25rem;
 }
 
-.source h3 {
+.source > h3 {
   font-size: 1.5rem;
   font-weight: 900;
   line-height: 1.1;
@@ -1176,6 +1176,13 @@ main {
 
 .source-row > div {
   display: contents;
+}
+
+.asked-strategies {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding-left: 1.25rem;
 }
 
 .source-row dd {
