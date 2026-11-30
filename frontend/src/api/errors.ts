@@ -4,7 +4,10 @@
  */
 export function failureMessage(error: unknown, response: Response): string {
   const message = detailOf(error) ?? `the API answered HTTP ${response.status}`
-  const requestId = response.headers.get('X-Request-ID')
+  return withRequestId(message, response.headers.get('X-Request-ID'))
+}
+
+export function withRequestId(message: string, requestId: string | null): string {
   return requestId === null ? message : `${message} (request ${requestId})`
 }
 

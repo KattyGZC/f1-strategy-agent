@@ -320,3 +320,63 @@ export const SIMULATION: Schemas['SimulationResponse'] = {
   ],
   not_modelled: RACE_MODEL.not_modelled,
 }
+
+type AnswerEvent = Schemas['AnswerEventBody']
+
+export const SUGGESTION: Schemas['SuggestionResponse'] = {
+  suggestion_id: 'silverstone_winner',
+  question: 'Who won the 2024 British Grand Prix, and where did they start?',
+}
+
+export const ASSISTANT: Schemas['AssistantResponse'] = {
+  state: 'available',
+  resumes_at: null,
+  question_max_chars: 500,
+  suggestions: [
+    SUGGESTION,
+    {
+      suggestion_id: 'norris_monza_stops',
+      question: 'How many stops did Norris make at Monza 2024, and on which compounds?',
+    },
+  ],
+}
+
+export const RESULT_ROW: Schemas['RowSourceBody'] = {
+  kind: 'row',
+  table: 'session_result',
+  session_key: 9558,
+  meeting_name: 'British Grand Prix',
+  year: 2024,
+  key: { driver_number: 44 },
+  values: {
+    full_name: 'Lewis HAMILTON',
+    team_name: 'Mercedes',
+    position: 1,
+    gap_to_leader_s: null,
+    dnf: false,
+  },
+}
+
+/** An event as the API writes it on the stream (ADR 0023). */
+export function sseMessage(event: AnswerEvent): string {
+  return `event: ${event.kind}\ndata: ${JSON.stringify(event)}\n\n`
+}
+
+/** An answer's stream the test writes while the screen reads it. */
+export function answerStream() {
+  const encoder = new TextEncoder()
+  let writer: ReadableStreamDefaultController<Uint8Array> | null = null
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      writer = controller
+    },
+  })
+  const write = (text: string) => writer?.enqueue(encoder.encode(text))
+  return {
+    route: (() =>
+      new Response(body, { headers: { 'Content-Type': 'text/event-stream' } })) satisfies Route,
+    write,
+    send: (...events: AnswerEvent[]) => write(events.map(sseMessage).join('')),
+    end: () => writer?.close(),
+  }
+}

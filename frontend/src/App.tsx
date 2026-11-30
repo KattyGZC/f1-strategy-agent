@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 
 import type { ApiClient } from './api/client.ts'
+import { AssistantScreen } from './assistant/AssistantScreen.tsx'
 import { HealthStatus } from './HealthStatus.tsx'
 import { ReplayScreen } from './replay/ReplayScreen.tsx'
 import type { OpenEventStream } from './replay/stream.ts'
@@ -25,6 +26,7 @@ export default function App({ apiClient, openStream }: Readonly<Props>) {
   const content: Record<Screen, ReactNode> = {
     replay: <ReplayScreen client={apiClient} openStream={openStream} />,
     simulator: <SimulatorScreen client={apiClient} />,
+    assistant: <AssistantScreen client={apiClient} />,
   }
 
   return (
