@@ -64,7 +64,7 @@ Verification: `make check` with no credentials. Files: `adapters/settings.py`, `
 - [x] Map a streamed turn to the port's events: text deltas, `citations_delta` with `search_result_location`, tool calls, the stop reason and the usage (input, cache write, cache read, output).
 - [x] Tool results as `search_result` blocks with citations on; `cache_control` on tools, system and the last input block; the model, `max_tokens`, retries and timeout from settings.
 - [x] Errors: the spend limit (both documented shapes), overloaded or failing after retries (`model_unavailable`), `refusal` (`model_refused`), any other 400 (`internal_error`). Unknown event types ignored.
-- [ ] Tests against recorded responses. **Ask first:** recording them is one short live session that spends a few cents. Until then, the streams under `tests/fixtures/anthropic/` are written by hand in the documented format, and the recording replaces them under the same names.
+- [x] Tests against recorded responses: one real answer's three turns, recorded by `tests/record_anthropic.py` (0.06 USD). An error inside a stream and the spend limits cannot be provoked, so their fixtures follow the documented shapes.
 - [x] Settings moved from T3: the keys as `SecretStr` required only when enabled, `ASSISTANT_MODEL`, `ASSISTANT_MAX_OUTPUT_TOKENS`, `ASSISTANT_MODEL_MAX_RETRIES`, `ASSISTANT_MODEL_TIMEOUT_S`, `ASSISTANT_ANSWER_TIMEOUT_S`, `ASSISTANT_MAX_TOOL_ROUNDS`, `ASSISTANT_TOOL_MAX_ROWS`, and `ASSISTANT_MODEL_EFFORT` (ADR 0021, the turn's record); they refuse an SDK timeout that is not below the answer's (ADR 0021). `services.py` builds the answer with T2's tools when enabled, in place of T3's refusal to start.
 
 Verification: `make check` with no credentials. Files: `adapters/language_model.py`, `adapters/settings.py`, `adapters/http/services.py`, the recordings under `tests/fixtures/`, its test, `pyproject.toml`, `uv.lock`. Size M. Depends on T1. Highest provider risk: if the citations do not arrive as ADR 0021 quotes, ADR 0021 is revisited here, before the tab relies on them.
@@ -169,7 +169,7 @@ Verification: `make check`. Files: `frontend/src/assistant/`, `frontend/public/`
 
 - [ ] About 20 questions: facts, what if and rules, out of scope, no relevant retrieval, English and Spanish. Each expected answer checked by hand against the clean model, with its `session_key`, drivers and laps recorded.
 - [ ] The suggestions of `GET /api/assistant` are among them.
-- [ ] `make assistant-eval` runs them against the real model and reports per question: citations, the numbers checked, calls of a data tool where there should be none, the time to the first step, the duration and the cost; and the p90 and the mean.
+- [ ] `make assistant-eval` runs them against the real model and reports per question: citations, the numbers checked, calls of a data tool where there should be none, a tool's field name copied into the prose (T4's first recording did, "gap_to_leader_s: 6.153"), the time to the first step, the duration and the cost; and the p90 and the mean.
 - [ ] **Ask first:** each run spends credits (about 2 USD at the spec's target). The results tune `RULES_MIN_SCORE` and `ASSISTANT_ANSWER_RESERVE_USD`, and changing a limit's value is also asked first.
 - [ ] Record the example answer of T14.
 
@@ -189,7 +189,7 @@ Verification: `make check`. Size S. Depends on T15.
 
 | Risk | Impact | Mitigation |
 |---|---|---|
-| Streamed citations on `search_result` blocks do not behave as documented | High: ADR 0021 rests on them | T4 comes before the tab, with recorded responses; a mismatch reopens ADR 0021 then |
+| Streamed citations on `search_result` blocks do not behave as documented | High: ADR 0021 rests on them | T4 comes before the tab, with recorded responses; a mismatch reopens ADR 0021 then. Checked in T4: they work; only their order differs, handled in the adapter |
 | The FIA's PDFs extract badly (margin column, page breaks inside an article) | Medium: wrong or merged article numbers | The extraction check opens T7; the splitter's properties catch lost text |
 | Real cost per question above 0.10 USD | Medium: fewer questions a month | Caching from T4, result caps, the eval reports it; the reserve follows the measured maximum |
 | The FIA objects to the private index | Low now | ADR 0024: only the manifest and `make embed` change |
