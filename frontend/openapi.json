@@ -58,6 +58,18 @@
       },
       "AssistantResponse": {
         "properties": {
+          "question_max_chars": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The longest question it takes, null when it takes none",
+            "title": "Question Max Chars"
+          },
           "resumes_at": {
             "anyOf": [
               {
@@ -84,6 +96,7 @@
         "required": [
           "state",
           "resumes_at",
+          "question_max_chars",
           "suggestions"
         ],
         "title": "AssistantResponse",

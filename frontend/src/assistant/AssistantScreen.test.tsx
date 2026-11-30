@@ -1,0 +1,372 @@
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
+
+import { createApiClient } from '../api/client.ts'
+import type { components } from '../api/schema.ts'
+import {
+  abortable,
+  answerStream,
+  API_ORIGIN,
+  ASSISTANT,
+  fakeApi,
+  json,
+  RESULT_ROW,
+  SUGGESTION,
+  type Route,
+} from '../testing.ts'
+import { CUT_OFF } from './answer.ts'
+import { AssistantScreen } from './AssistantScreen.tsx'
+
+type ErrorCode = components['schemas']['ErrorCode']
+
+function renderScreen(routes: Record<string, Route>) {
+  const api = fakeApi({ 'GET /api/assistant': () => json(ASSISTANT), ...routes })
+  const view = render(<AssistantScreen client={createApiClient(API_ORIGIN, api.fetchImpl)} />)
+  return { requests: api.requests, unmount: view.unmount }
+}
+
+async function askTheSuggestion() {
+  fireEvent.click(await screen.findByRole('button', { name: SUGGESTION.question }))
+}
+
+function answer() {
+  return within(screen.getByRole('region', { name: 'Answer' }))
+}
+
+async function failure() {
+  return within(screen.getByRole('region', { name: 'Answer' })).findByRole('alert')
+}
+
+describe('AssistantScreen', () => {
+  it('offers the suggestions and a question box that holds the API limit', async () => {
+    renderScreen({})
+
+    const box = await screen.findByRole('textbox', { name: 'Your question' })
+    const suggestions = within(screen.getByRole('group', { name: 'Suggested questions' }))
+
+    expect(suggestions.getAllByRole('button').map((button) => button.textContent)).toEqual(
+      ASSISTANT.suggestions.map((suggestion) => suggestion.question),
+    )
+    expect(box).toHaveAttribute('maxLength', '500')
+    expect(box).toHaveAccessibleDescription('0 / 500')
+    expect(screen.getByRole('button', { name: 'Ask' })).toBeDisabled()
+    expect(
+      screen.getByText(
+        'Your question is sent to the model providers to be answered, and is stored nowhere.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it.each([
+    ['disabled', 'The assistant is turned off on this server.'],
+    ['paused', 'The assistant is paused until its budget resets.'],
+    ['available', 'The assistant cannot take a question right now.'],
+  ] as const)('shows a %s assistant as a notice, with no question box', async (state, notice) => {
+    renderScreen({
+      'GET /api/assistant': () => json({ ...ASSISTANT, state, question_max_chars: null }),
+    })
+
+    expect(await screen.findByText(notice)).toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+  })
+
+  it('says why it could not read the status', async () => {
+    renderScreen({
+      'GET /api/assistant': () =>
+        json({ detail: 'boom', code: 'internal_error', request_id: 'r' }, 500),
+    })
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not reach the assistant: boom',
+    )
+  })
+
+  it('says the API is unreachable when the status request fails', async () => {
+    renderScreen({ 'GET /api/assistant': () => Promise.reject(new TypeError('offline')) })
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not reach the assistant: the API is unreachable',
+    )
+  })
+
+  it('asks a typed question, trimmed, and counts its characters', async () => {
+    const stream = answerStream()
+    const { requests } = renderScreen({ 'POST /api/answers': stream.route })
+    const box = await screen.findByRole('textbox', { name: 'Your question' })
+
+    fireEvent.change(box, { target: { value: '  Who won?  ' } })
+    expect(box).toHaveAccessibleDescription('12 / 500')
+    fireEvent.click(screen.getByRole('button', { name: 'Ask' }))
+
+    expect(await answer().findByText('Who won?')).toBeInTheDocument()
+    expect(await requests.at(-1)?.json()).toEqual({ question: 'Who won?' })
+  })
+
+  it('does not ask a question of blanks', async () => {
+    renderScreen({})
+    const box = await screen.findByRole('textbox', { name: 'Your question' })
+
+    fireEvent.change(box, { target: { value: '   ' } })
+
+    expect(screen.getByRole('button', { name: 'Ask' })).toBeDisabled()
+  })
+
+  it('streams the steps and the prose of the suggestion it was tapped for', async () => {
+    const stream = answerStream()
+    const { requests } = renderScreen({ 'POST /api/answers': stream.route })
+
+    await askTheSuggestion()
+
+    expect(await answer().findByText('Thinking...')).toBeInTheDocument()
+    expect(await requests.at(-1)?.json()).toEqual({ question: SUGGESTION.question })
+    expect(screen.getByRole('button', { name: 'Ask' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: SUGGESTION.question })).toBeDisabled()
+    expect(screen.getByRole('textbox', { name: 'Your question' })).toHaveValue(SUGGESTION.question)
+
+    stream.send({ kind: 'step', step: 1, tool: 'find_races', status: 'running' })
+    const steps = within(await answer().findByRole('list', { name: 'Steps' }))
+    expect(steps.getByRole('listitem')).toHaveTextContent('Finding the raceRunning')
+
+    stream.send(
+      { kind: 'step', step: 1, tool: 'find_races', status: 'done' },
+      { kind: 'step', step: 2, tool: 'race_results', status: 'running' },
+      { kind: 'text', delta: 'Hamilton **won' },
+    )
+    expect(await answer().findByText('Hamilton **won')).toBeInTheDocument()
+    expect(steps.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'Finding the raceDone',
+      'Reading the classification and the gridRunning',
+    ])
+    expect(answer().queryByText('Thinking...')).not.toBeInTheDocument()
+
+    stream.send({ kind: 'text', delta: '** from P2.\n\n- Norris third' })
+    expect((await answer().findByText('won')).tagName).toBe('STRONG')
+    expect(answer().getByText('Hamilton', { exact: false }).tagName).toBe('P')
+    expect(answer().getByText('Norris third').tagName).toBe('LI')
+
+    stream.send({ kind: 'done', outcome: 'answered' })
+    stream.end()
+    expect(await screen.findByRole('button', { name: 'Ask' })).toBeEnabled()
+    expect(screen.getByRole('region', { name: 'Answer' })).toHaveAttribute('aria-busy', 'false')
+    expect(answer().queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('opens the row a citation names, and closes it', async () => {
+    const stream = answerStream()
+    renderScreen({ 'POST /api/answers': stream.route })
+    await askTheSuggestion()
+
+    stream.send(
+      { kind: 'text', delta: 'Hamilton won' },
+      { kind: 'citation', number: 1, source: RESULT_ROW },
+      { kind: 'text', delta: ' and started second' },
+      { kind: 'citation', number: 1, source: null },
+      { kind: 'done', outcome: 'answered' },
+    )
+    const [first, again] = await answer().findAllByRole('button', { name: 'Source 1' })
+    if (first === undefined || again === undefined) {
+      throw new Error('both citations of source 1 should be buttons')
+    }
+    fireEvent.click(again)
+
+    const panel = within(screen.getByRole('complementary', { name: 'Source 1' }))
+    expect(first).toHaveAttribute('aria-pressed', 'true')
+    expect(panel.getByRole('heading')).toHaveTextContent('Classification')
+    expect(panel.getByText('2024 British Grand Prix, session 9558')).toBeInTheDocument()
+    expect(
+      panel.getAllByRole('term').map((term) => [term.textContent, term.nextSibling?.textContent]),
+    ).toEqual([
+      ['driver_number', '44'],
+      ['full_name', 'Lewis HAMILTON'],
+      ['team_name', 'Mercedes'],
+      ['position', '1'],
+      ['gap_to_leader_s', '-'],
+      ['dnf', 'no'],
+    ])
+
+    fireEvent.click(panel.getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
+    expect(first).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('opens another citation in place of the one open', async () => {
+    const stream = answerStream()
+    renderScreen({ 'POST /api/answers': stream.route })
+    await askTheSuggestion()
+
+    stream.send(
+      { kind: 'text', delta: 'Silverstone' },
+      {
+        kind: 'citation',
+        number: 1,
+        source: {
+          ...RESULT_ROW,
+          table: 'session',
+          key: {},
+          values: { session_name: 'Race', calibrated: true },
+        },
+      },
+      { kind: 'text', delta: ', won by Hamilton' },
+      { kind: 'citation', number: 2, source: RESULT_ROW },
+      { kind: 'done', outcome: 'answered' },
+    )
+    fireEvent.click(await answer().findByRole('button', { name: 'Source 1' }))
+    const race = within(screen.getByRole('complementary', { name: 'Source 1' }))
+    expect(race.getByRole('heading')).toHaveTextContent('Race')
+    expect(race.getByText('calibrated').nextSibling).toHaveTextContent('yes')
+
+    fireEvent.click(answer().getByRole('button', { name: 'Source 2' }))
+
+    expect(screen.getAllByRole('complementary')).toHaveLength(1)
+    expect(screen.getByRole('complementary', { name: 'Source 2' })).toBeInTheDocument()
+  })
+
+  it('shows a citation whose source never arrived as its number, with nothing to open', async () => {
+    const stream = answerStream()
+    renderScreen({ 'POST /api/answers': stream.route })
+    await askTheSuggestion()
+
+    stream.send(
+      { kind: 'text', delta: 'Hamilton won' },
+      { kind: 'citation', number: 2, source: null },
+    )
+
+    expect(await answer().findByText('[2]')).toBeInTheDocument()
+    expect(answer().queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('keeps text that looks like HTML or a link as the plain text it is', async () => {
+    const stream = answerStream()
+    renderScreen({ 'POST /api/answers': stream.route })
+    await askTheSuggestion()
+    const typed =
+      '<img src=x onerror="alert(1)"> <a href="https://example.com">here</a> [won](https://x.y)'
+
+    stream.send({ kind: 'text', delta: typed }, { kind: 'done', outcome: 'answered' })
+
+    const prose = await answer().findByText(typed)
+    expect(prose.tagName).toBe('P')
+    expect(prose.childElementCount).toBe(0)
+    expect(answer().queryByRole('link')).not.toBeInTheDocument()
+    expect(answer().queryByRole('img')).not.toBeInTheDocument()
+  })
+
+  it('says why a question was declined', async () => {
+    const stream = answerStream()
+    renderScreen({ 'POST /api/answers': stream.route })
+    await askTheSuggestion()
+
+    stream.send(
+      { kind: 'step', step: 1, tool: 'decline_question', status: 'running' },
+      { kind: 'declined', reason: 'live_data', suggestion_id: 'norris_monza_stops' },
+      { kind: 'done', outcome: 'declined' },
+    )
+
+    expect(await answer().findByText('Only past races are loaded, not live data.')).toBeVisible()
+    expect(answer().getByRole('listitem')).toHaveTextContent('Checking the question is in scope')
+  })
+
+  it.each<ErrorCode>([
+    'answer_timeout',
+    'tool_rounds_exceeded',
+    'answer_too_long',
+    'assistant_paused',
+    'model_unavailable',
+    'model_refused',
+    'internal_error',
+  ])('ends on a %s error with its message, keeping the prose before it', async (code) => {
+    const stream = answerStream()
+    renderScreen({ 'POST /api/answers': stream.route })
+    await askTheSuggestion()
+
+    stream.send(
+      { kind: 'text', delta: 'Hamilton won' },
+      { kind: 'error', code, detail: `the ${code} detail`, request_id: 'req-7' },
+    )
+
+    expect(await failure()).toHaveTextContent(
+      `The answer stopped: the ${code} detail (request req-7)`,
+    )
+    expect(answer().getByText('Hamilton won')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Ask' })).toBeEnabled()
+  })
+
+  it.each([
+    [503, 'assistant_busy', 'too many answers at once'],
+    [422, 'invalid_request', 'the question is too long'],
+  ])('shows an HTTP %i refusal before the stream with its detail', async (status, code, detail) => {
+    renderScreen({
+      'POST /api/answers': () => json({ detail, code, request_id: 'req-9', errors: [] }, status),
+    })
+    await askTheSuggestion()
+
+    expect(await failure()).toHaveTextContent(`The answer stopped: ${detail}`)
+  })
+
+  it('says the API is unreachable when the question cannot be sent', async () => {
+    renderScreen({ 'POST /api/answers': () => Promise.reject(new TypeError('offline')) })
+    await askTheSuggestion()
+
+    expect(await failure()).toHaveTextContent('The answer stopped: the API is unreachable')
+  })
+
+  it('says the answer was cut off when the stream ends before its last event', async () => {
+    const stream = answerStream()
+    renderScreen({ 'POST /api/answers': stream.route })
+    await askTheSuggestion()
+
+    stream.send({ kind: 'text', delta: 'Hamilton' })
+    stream.end()
+
+    expect(await failure()).toHaveTextContent(`The answer stopped: ${CUT_OFF}`)
+  })
+
+  it('stops at an event that breaks the stream format', async () => {
+    const stream = answerStream()
+    renderScreen({ 'POST /api/answers': stream.route })
+    await askTheSuggestion()
+
+    stream.write('event: summary\ndata: {"kind":"summary"}\n\n')
+
+    expect(await failure()).toHaveTextContent(
+      'The answer stopped: the answer sent an event of unknown kind summary',
+    )
+  })
+
+  it('answers the next question in place of the last one, with its source closed', async () => {
+    const first = answerStream()
+    const second = answerStream()
+    const routes = [first.route, second.route]
+    const { requests } = renderScreen({
+      'POST /api/answers': (request) => (routes.shift() ?? abortable)(request),
+    })
+    await askTheSuggestion()
+    first.send(
+      { kind: 'text', delta: 'Old answer' },
+      { kind: 'citation', number: 1, source: RESULT_ROW },
+      { kind: 'done', outcome: 'answered' },
+    )
+    fireEvent.click(await answer().findByRole('button', { name: 'Source 1' }))
+    expect(screen.getByRole('complementary', { name: 'Source 1' })).toBeInTheDocument()
+
+    const box = screen.getByRole('textbox', { name: 'Your question' })
+    fireEvent.change(box, { target: { value: 'Who started on pole?' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Ask' }))
+    second.send({ kind: 'text', delta: 'New answer' })
+
+    expect(await answer().findByText('New answer')).toBeInTheDocument()
+    expect(answer().queryByText('Old answer')).not.toBeInTheDocument()
+    expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
+    expect(await requests.at(-1)?.json()).toEqual({ question: 'Who started on pole?' })
+  })
+
+  it('cancels the answer still streaming when the screen goes away', async () => {
+    const { requests, unmount } = renderScreen({ 'POST /api/answers': abortable })
+    await askTheSuggestion()
+    await answer().findByText('Thinking...')
+
+    unmount()
+
+    expect(requests.at(-1)?.signal.aborted).toBe(true)
+  })
+})

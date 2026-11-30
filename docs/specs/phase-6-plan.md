@@ -71,9 +71,9 @@ Verification: `make check` with no credentials. Files: `adapters/language_model.
 
 #### T5. The Assistant tab
 
-- [ ] A tab in the URL (ADR 0018): the suggestions, a question box with its length limit, the steps as they arrive, the prose rendered as paragraphs, bullets and bold by our own parser, never HTML (ADR 0022).
-- [ ] Citation markers open a panel that shows a `row` source; an `error` event shows its message; one line says the question is sent to the providers and stored nowhere.
-- [ ] Vitest: streaming text, steps, citations, each error code, text that looks like HTML or a link staying plain.
+- [x] A tab in the URL (ADR 0018): the suggestions, a question box with its length limit, the steps as they arrive, the prose rendered as paragraphs, bullets and bold by our own parser, never HTML (ADR 0022).
+- [x] Citation markers open a panel that shows a `row` source; an `error` event shows its message; one line says the question is sent to the providers and stored nowhere.
+- [x] Vitest: streaming text, steps, citations, each error code, text that looks like HTML or a link staying plain.
 
 Verification: `make check`. Files: `frontend/src/assistant/` (3 to 5 files), `ScreenTabs.tsx`, `screens.ts`. Size M. Depends on T3 (generated types) and T4 (the event shapes it renders).
 

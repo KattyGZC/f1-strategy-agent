@@ -22,8 +22,9 @@ Option 2, with the tools below as the only things the model can call.
 
 ## Consequences
 
-**`GET /api/assistant`** answers `{state, resumes_at, suggestions}`.
+**`GET /api/assistant`** answers `{state, resumes_at, question_max_chars, suggestions}`.
 - `state` is `available`, `paused` or `disabled`; `resumes_at` is UTC or null.
+- `question_max_chars` is `ASSISTANT_QUESTION_MAX_CHARS` while a question can be asked, and null otherwise, so the tab's question box holds the API's own limit (added in T5).
 - `suggestions` holds 4 to 6 `{suggestion_id, question}`, defined in the backend next to the golden questions, since each must be answerable from the clean model.
 
 **`POST /api/answers`** takes `{question}`, 1 to `ASSISTANT_QUESTION_MAX_CHARS` characters after trimming, and answers `text/event-stream`. Before the stream starts, the errors use the shape of ADR 0016:

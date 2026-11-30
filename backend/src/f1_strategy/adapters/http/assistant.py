@@ -76,6 +76,9 @@ class SuggestionResponse(BaseModel):
 class AssistantResponse(BaseModel):
     state: AssistantState
     resumes_at: datetime | None
+    question_max_chars: Annotated[
+        int | None, Field(description="The longest question it takes, null when it takes none")
+    ]
     suggestions: list[SuggestionResponse]
 
 
@@ -156,16 +159,24 @@ BEFORE_THE_STREAM: Responses = {
 @router.get("/assistant")
 async def read_assistant(services: Services) -> AssistantResponse:
     """Whether a question can be asked now, and the questions to suggest."""
-    state = (
-        AssistantState.AVAILABLE
-        if isinstance(services.assistant, AssistantAvailable)
-        else AssistantState.DISABLED
-    )
     suggestions = [
         SuggestionResponse(suggestion_id=suggestion.suggestion_id, question=suggestion.question)
         for suggestion in SUGGESTIONS
     ]
-    return AssistantResponse(state=state, resumes_at=None, suggestions=suggestions)
+    assistant = services.assistant
+    if isinstance(assistant, AssistantAvailable):
+        return AssistantResponse(
+            state=AssistantState.AVAILABLE,
+            resumes_at=None,
+            question_max_chars=assistant.question_max_chars,
+            suggestions=suggestions,
+        )
+    return AssistantResponse(
+        state=AssistantState.DISABLED,
+        resumes_at=None,
+        question_max_chars=None,
+        suggestions=suggestions,
+    )
 
 
 async def _asked(body: AnswerRequest, services: Services) -> tuple[AssistantAvailable, str]:

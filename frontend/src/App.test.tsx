@@ -5,6 +5,7 @@ import { createApiClient } from './api/client.ts'
 import App from './App.tsx'
 import {
   API_ORIGIN,
+  ASSISTANT,
   ENTRY,
   fakeApi,
   fakeStreams,
@@ -20,6 +21,7 @@ const API = {
   'GET /api/races': () => json([RACE]),
   'GET /api/races/9472': () => json(RACE_MODEL),
   'GET /api/sessions/9472': () => json(ENTRY),
+  'GET /api/assistant': () => json(ASSISTANT),
 }
 
 function renderApp(hash = '') {
@@ -56,6 +58,14 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { name: 'Compare race strategies' })).toBeVisible()
     expect(screen.getByRole('tab', { name: 'Simulator' })).toHaveAttribute('aria-selected', 'true')
     expect(count(requests, '/api/sessions')).toBe(0)
+  })
+
+  it('opens the assistant from its hash', async () => {
+    const requests = renderApp('#/assistant')
+
+    expect(await screen.findByRole('heading', { name: 'Ask about a past race' })).toBeVisible()
+    expect(screen.getByRole('tab', { name: 'Assistant' })).toHaveAttribute('aria-selected', 'true')
+    expect(count(requests, '/api/races')).toBe(0)
   })
 
   it('gives every tab the panel it controls', () => {
@@ -98,6 +108,10 @@ describe('App', () => {
     expect(await screen.findByRole('tab', { name: 'Replay', selected: true })).toHaveFocus()
 
     fireEvent.keyDown(replay, { key: 'End' })
+    const assistant = await screen.findByRole('tab', { name: 'Assistant', selected: true })
+    expect(assistant).toHaveFocus()
+
+    fireEvent.keyDown(assistant, { key: 'ArrowLeft' })
     expect(await screen.findByRole('tab', { name: 'Simulator', selected: true })).toHaveFocus()
 
     fireEvent.keyDown(simulator, { key: 'ArrowLeft' })

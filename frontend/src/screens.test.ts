@@ -6,8 +6,9 @@ describe('the screens', () => {
   it.each([
     ['#/replay', 'replay'],
     ['#/simulator', 'simulator'],
+    ['#/assistant', 'assistant'],
     ['', 'replay'],
-    ['#/assistant', 'replay'],
+    ['#/pit-wall', 'replay'],
     ['#simulator', 'replay'],
   ] as const)('open %j as the %s', (hash, screen) => {
     expect(screenOf(hash)).toBe(screen)
@@ -19,18 +20,19 @@ describe('the screens', () => {
 
   it.each([
     ['replay', 1, 'simulator'],
-    ['simulator', 1, 'replay'],
-    ['replay', -1, 'simulator'],
-    ['simulator', -3, 'replay'],
+    ['simulator', 1, 'assistant'],
+    ['assistant', 1, 'replay'],
+    ['replay', -1, 'assistant'],
+    ['simulator', -4, 'replay'],
   ] as const)('go from the %s %i tabs to the %s', (from, steps, to) => {
     expect(screenAfter(from, steps)).toBe(to)
   })
 
   it.each([
     ['replay', 'ArrowRight', 'simulator'],
-    ['replay', 'ArrowLeft', 'simulator'],
-    ['simulator', 'Home', 'replay'],
-    ['replay', 'End', 'simulator'],
+    ['replay', 'ArrowLeft', 'assistant'],
+    ['assistant', 'Home', 'replay'],
+    ['replay', 'End', 'assistant'],
     ['replay', 'Enter', null],
     ['simulator', 'a', null],
   ] as const)('open from the %s on %s the %s', (from, key, to) => {

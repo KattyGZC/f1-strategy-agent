@@ -22,3 +22,12 @@ export const EVENT_KINDS = everyMember<Schemas['ReplayEvent']['kind']>()([
   'overtake',
   'team_radio',
 ])
+
+export const ANSWER_EVENT_KINDS = everyMember<Schemas['AnswerEventBody']['kind']>()([
+  'step',
+  'text',
+  'citation',
+  'declined',
+  'done',
+  'error',
+])

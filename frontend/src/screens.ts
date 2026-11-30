@@ -1,12 +1,13 @@
 import { useSyncExternalStore } from 'react'
 
 /** The screens of the app, in the order of their tabs; the first opens by default (ADR 0018). */
-export const SCREENS = ['replay', 'simulator'] as const
+export const SCREENS = ['replay', 'simulator', 'assistant'] as const
 export type Screen = (typeof SCREENS)[number]
 
 export const SCREEN_LABEL: Readonly<Record<Screen, string>> = {
   replay: 'Replay',
   simulator: 'Simulator',
+  assistant: 'Assistant',
 }
 
 const [DEFAULT_SCREEN] = SCREENS

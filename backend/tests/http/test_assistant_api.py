@@ -131,15 +131,21 @@ def test_a_disabled_assistant_says_so_with_its_suggestions(client: TestClient) -
     assert response.json() == {
         "state": "disabled",
         "resumes_at": None,
+        "question_max_chars": None,
         "suggestions": SUGGESTIONS_BODY,
     }
 
 
-def test_an_available_assistant_says_so(settings: ApiSettings) -> None:
-    with client_with(settings, available([])) as client:
+def test_an_available_assistant_says_so_with_its_question_limit(settings: ApiSettings) -> None:
+    with client_with(settings, available([], max_chars=12)) as client:
         response = client.get("/api/assistant")
 
-    assert response.json()["state"] == "available"
+    assert response.json() == {
+        "state": "available",
+        "resumes_at": None,
+        "question_max_chars": 12,
+        "suggestions": SUGGESTIONS_BODY,
+    }
 
 
 def test_the_suggestions_are_four_to_six_with_distinct_ids() -> None:
