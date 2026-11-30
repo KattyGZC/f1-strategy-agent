@@ -75,6 +75,7 @@ A citation opens a panel inside the Assistant tab that shows its source. Jumping
 | `decline_question` | `reason` (enum: `future_race`, `live_data`, `season_not_loaded`, `not_formula_1`, `other`), `suggestion_id` | Nothing: the answer ends `declined` |
 
 - A result larger than its cap is cut, and the tool says so in its result, so the model can narrow the next call.
+- How three tools read their bounds (added 2026-11-30, phase 6 plan T6): `weather` keeps the earliest reading, then each next one at least 10 minutes after the last one kept, and cuts at 30 with the notice of a cut result; `race_control` leaves out a message without a lap whenever a lap bound is given; `simulate_strategies` gives the model each strategy's stints, stops, total, gap and caveats, and leaves the laps one by one to the cited source. A race without a calibration, or a driver without a calibrated pace, is an invalid input; a strategy the race cannot run is part of the simulator's answer.
 - `decline_question` makes the refusal of success criterion 5 structured. The suggestion is one of ours, by id, never text from the model. A test asserts that an out-of-scope golden question calls no data tool.
 
 **The recorded example** shown when the assistant is paused is a real answer's events, recorded once into `frontend/public/` with the event format's version. The tab replays it with its timing. A frontend test parses it with the generated event types, so a change of the event format fails until it is recorded again.
