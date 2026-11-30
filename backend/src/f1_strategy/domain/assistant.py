@@ -4,11 +4,17 @@ A source holds what a tool returned in this answer, so opening a citation needs 
 Only a source recorded in the answer's ledger can be cited (ADR 0021).
 """
 
-from collections.abc import Mapping
+import hashlib
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 from enum import StrEnum
+
+from f1_strategy.domain.clean import Weather
+from f1_strategy.domain.strategy import NotModelled, StrategyResult, StrategyStint
+
+SIMULATION_ID_HEX_DIGITS = 12
 
 
 class ToolName(StrEnum):
@@ -67,6 +73,7 @@ class AnswerError(StrEnum):
 
 class SourceKind(StrEnum):
     ROW = "row"
+    SIMULATION = "simulation"
 
 
 class RowTable(StrEnum):
@@ -96,7 +103,20 @@ class RowSource:
     values: Mapping[str, RowValue]
 
 
-type Source = RowSource
+@dataclass(frozen=True)
+class SimulationSource:
+    """The strategies asked for and the simulator's answer, `results` in their order."""
+
+    session_key: int
+    meeting_name: str
+    year: int
+    driver_number: int | None
+    strategies: tuple[tuple[StrategyStint, ...], ...]
+    results: tuple[StrategyResult, ...]
+    not_modelled: tuple[NotModelled, ...]
+
+
+type Source = RowSource | SimulationSource
 
 
 @dataclass(frozen=True)
@@ -139,9 +159,33 @@ type AnswerEvent = StepEvent | TextEvent | CitationEvent | DeclinedEvent | DoneE
 
 
 def source_id(source: Source) -> str:
-    """The id a tool result block carries, and the model's citations name."""
+    """The id a tool result block carries, and the model's citations name. A simulation is
+    named by its request, so the same request in one answer is one source: the simulator is
+    deterministic, and its answer is the same."""
+    if isinstance(source, SimulationSource):
+        return f"{SourceKind.SIMULATION}:{_request_digest(source)}"
     parts = (str(source.session_key), *(_key_part(value) for value in source.key.values()))
-    return ":".join(("row", source.table, *parts))
+    return ":".join((SourceKind.ROW, source.table, *parts))
+
+
+def spaced_readings(readings: Iterable[Weather], gap: timedelta) -> tuple[Weather, ...]:
+    """The earliest reading, then each next one at least `gap` after the last one kept."""
+    kept: list[Weather] = []
+    for reading in sorted(readings, key=lambda reading: reading.date):
+        if not kept or reading.date - kept[-1].date >= gap:
+            kept.append(reading)
+    return tuple(kept)
+
+
+def _request_digest(source: SimulationSource) -> str:
+    strategies = "|".join(
+        ",".join(
+            f"{stint.compound}/{stint.laps}/{stint.tyre_age_at_start_laps}" for stint in stints
+        )
+        for stints in source.strategies
+    )
+    request = f"{source.session_key};{source.driver_number};{strategies}"
+    return hashlib.sha256(request.encode()).hexdigest()[:SIMULATION_ID_HEX_DIGITS]
 
 
 def _key_part(value: RowKey) -> str:
