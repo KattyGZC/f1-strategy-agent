@@ -363,7 +363,7 @@ export interface components {
             kind: "citation";
             /** Number */
             number: number;
-            source: components["schemas"]["RowSourceBody"] | null;
+            source: components["schemas"]["SourceBody"] | null;
         };
         /**
          * Compound
@@ -834,9 +834,8 @@ export interface components {
                 [key: string]: number | string;
             };
             /**
-             * Kind
-             * @default row
-             * @constant
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
              */
             kind: "row";
             /** Meeting Name */
@@ -1008,6 +1007,32 @@ export interface components {
              */
             results: components["schemas"]["StrategyResponse"][];
         };
+        /**
+         * SimulationSourceBody
+         * @description The request and the response of `POST /api/simulations`, beside the race's name.
+         */
+        SimulationSourceBody: {
+            /** Driver Number */
+            driver_number: number | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "simulation";
+            /** Meeting Name */
+            meeting_name: string;
+            /** Not Modelled */
+            not_modelled: components["schemas"]["NotModelled"][];
+            /** Results */
+            results: components["schemas"]["StrategyResponse"][];
+            /** Session Key */
+            session_key: number;
+            /** Strategies */
+            strategies: components["schemas"]["StintRequest"][][];
+            /** Year */
+            year: number;
+        };
+        SourceBody: components["schemas"]["RowSourceBody"] | components["schemas"]["SimulationSourceBody"];
         /** SpeedRequest */
         SpeedRequest: {
             speed: components["schemas"]["ReplaySpeed"];

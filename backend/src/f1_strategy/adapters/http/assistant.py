@@ -23,6 +23,11 @@ from f1_strategy.adapters.http.services import (
     Services,
 )
 from f1_strategy.adapters.observability import log_fields
+from f1_strategy.adapters.simulation_bodies import (
+    StintRequest,
+    StrategyResponse,
+    strategy_response,
+)
 from f1_strategy.domain.assistant import (
     AnswerError,
     AnswerEvent,
@@ -36,12 +41,15 @@ from f1_strategy.domain.assistant import (
     RowSource,
     RowTable,
     RowValue,
+    SimulationSource,
+    Source,
     SourceKind,
     StepEvent,
     StepStatus,
     TextEvent,
     ToolName,
 )
+from f1_strategy.domain.strategy import NotModelled
 
 # An answer's events wait here while the browser reads; the answer's limits bound how many
 # it sends.
@@ -108,10 +116,26 @@ class RowSourceBody(BaseModel):
     values: dict[str, str | bool | int | float | datetime | None]
 
 
+class SimulationSourceBody(BaseModel):
+    """The request and the response of `POST /api/simulations`, beside the race's name."""
+
+    kind: Literal[SourceKind.SIMULATION] = SourceKind.SIMULATION
+    session_key: int
+    meeting_name: str
+    year: int
+    driver_number: int | None
+    strategies: list[list[StintRequest]]
+    results: list[StrategyResponse]
+    not_modelled: list[NotModelled]
+
+
+type SourceBody = Annotated[RowSourceBody | SimulationSourceBody, Field(discriminator="kind")]
+
+
 class CitationEventBody(BaseModel):
     kind: Literal[AnswerEventKind.CITATION] = AnswerEventKind.CITATION
     number: int
-    source: RowSourceBody | None
+    source: SourceBody | None
 
 
 class DeclinedEventBody(BaseModel):
@@ -234,7 +258,9 @@ def _body(event: AnswerEvent) -> AnswerEventBody:
         case TextEvent(delta):
             return TextEventBody(delta=delta)
         case CitationEvent(number, source):
-            return CitationEventBody(number=number, source=None if source is None else _row(source))
+            return CitationEventBody(
+                number=number, source=None if source is None else _source(source)
+            )
         case DeclinedEvent(reason, suggestion_id):
             return DeclinedEventBody(reason=reason, suggestion_id=SuggestionId(suggestion_id))
         case DoneEvent(outcome):
@@ -245,6 +271,27 @@ def _body(event: AnswerEvent) -> AnswerEventBody:
                 detail=ANSWER_ERROR_DETAILS[event.code],
                 request_id=request_id(),
             )
+
+
+def _source(source: Source) -> SourceBody:
+    if isinstance(source, SimulationSource):
+        return _simulation(source)
+    return _row(source)
+
+
+def _simulation(source: SimulationSource) -> SimulationSourceBody:
+    return SimulationSourceBody(
+        session_key=source.session_key,
+        meeting_name=source.meeting_name,
+        year=source.year,
+        driver_number=source.driver_number,
+        strategies=[
+            [StintRequest.model_validate(stint, from_attributes=True) for stint in stints]
+            for stints in source.strategies
+        ],
+        results=[strategy_response(result) for result in source.results],
+        not_modelled=list(source.not_modelled),
+    )
 
 
 def _row(source: RowSource) -> RowSourceBody:

@@ -52,7 +52,8 @@ logger = logging.getLogger("f1_strategy.assistant")
 
 SYSTEM_PROMPT = """\
 You answer questions about Formula 1 races held in this app's data: results, starting grids, \
-tyre strategies and pit stops of the seasons it has loaded.
+tyre strategies, pit stops, lap times, race control messages and weather of the seasons it has \
+loaded, and what-if strategies run on the app's simulator.
 
 Every fact in your answer (a time, a position, a gap, a lap, a compound, a count) comes from \
 a tool result of this answer, and you cite the result block it came from. Never estimate, \
@@ -61,6 +62,9 @@ that answers the question, say so plainly instead of guessing.
 
 Find a race's session_key with find_races before asking about it. When a result says it left \
 rows out, narrow the next call instead of drawing conclusions from part of the data.
+
+A simulation is the app's model predicting strategies on a race, not something that happened. \
+Say so, and name its caveats and what it leaves out.
 
 When the question is about a race that has not happened, live data, a season the tools do not \
 hold, or anything other than Formula 1, call decline_question and no other tool.
@@ -94,6 +98,27 @@ TOOL_DESCRIPTIONS: Mapping[ToolName, str] = {
     ToolName.DRIVER_STRATEGY: (
         "One driver's stints (compound, first and last lap, tyre age at the start) and pit stops"
         " (lap and duration) in one race."
+    ),
+    ToolName.LAP_TIMES: (
+        "One driver's laps from from_lap to to_lap, both included, in one race: lap and sector"
+        " times in seconds, speeds at the intermediates and the speed trap, and whether the lap"
+        " left the pit lane. A lap without a time has a null lap_duration."
+    ),
+    ToolName.RACE_CONTROL: (
+        "Race control's messages of one race in the order they were sent: flags, safety cars,"
+        " DRS, incidents and session status. Filter by a category, a lap range or both; a"
+        " message sent outside any lap is left out when a lap bound is given."
+    ),
+    ToolName.WEATHER: (
+        "The weather of one race, one reading every 10 minutes: air and track temperature in"
+        " degrees Celsius, humidity, pressure, wind and whether it rained."
+    ),
+    ToolName.SIMULATE_STRATEGIES: (
+        "Simulate 1 to 4 strategies on one race's calibrated lap-time model, for a driver or the"
+        " average car, and compare their total times. Each strategy lists its stints in order"
+        " from lap 1, and their laps must add up to the race's laps. A strategy the race cannot"
+        " run comes back rejected with its reason. Only races find_races marks calibrated can"
+        " be simulated."
     ),
     ToolName.DECLINE_QUESTION: _DECLINE_DESCRIPTION,
 }

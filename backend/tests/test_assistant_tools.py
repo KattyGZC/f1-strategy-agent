@@ -11,10 +11,15 @@ from f1_strategy.adapters.assistant_tools import (
     DeclineQuestion,
     DriverStrategy,
     FindRaces,
+    LapTimes,
+    RaceControlMessages,
     RaceResults,
+    RaceWeather,
+    SimulateStrategiesTool,
 )
 from f1_strategy.adapters.clean_store import (
     Pool,
+    PostgresCalibratedRaces,
     PostgresCalibrationStore,
     PostgresCleanStore,
     PostgresRaceFacts,
@@ -31,6 +36,7 @@ from f1_strategy.application.assistant import (
     ToolFailedError,
 )
 from f1_strategy.application.calibration import Fingerprint
+from f1_strategy.application.simulation import SimulateStrategies
 from f1_strategy.application.transform import Load, Version
 from f1_strategy.domain.assistant import (
     DeclineReason,
@@ -38,21 +44,33 @@ from f1_strategy.domain.assistant import (
     RowSource,
     RowTable,
     RowValue,
+    SimulationSource,
     ToolName,
 )
 from f1_strategy.domain.clean import (
     CleanRow,
     CleanSession,
     Compound,
+    Lap,
+    RaceControl,
     SessionResult,
     StartingGrid,
+    Weather,
     clean_session,
     content_hash,
 )
 from f1_strategy.domain.lap_time_model import CALIBRATION_VERSION, Calibration
 from f1_strategy.domain.openf1 import SessionName
+from f1_strategy.domain.strategy import Rejected as StrategyRejected
+from f1_strategy.domain.strategy import (
+    StrategyRejection,
+    StrategyStint,
+    not_modelled,
+    simulate,
+)
 from tests.postgres import CONNECT_TIMEOUT_S, fresh_database
 from tests.samples import QUALIFYING, RACE, sample
+from tests.simulated_race import CALIBRATION, HARD_ONLY, SOFT_THEN_HARD
 
 NOW = datetime(2026, 11, 25, 12, tzinfo=UTC)
 RACE_KEY = int(RACE)
@@ -152,6 +170,14 @@ def block(source: RowSource) -> ResultBlock:
     key = ", ".join(f"{name} {value}" for name, value in source.key.items())
     title = f"{source.meeting_name} {source.year}, {source.table}"
     return ResultBlock(source, f"{title} {key}" if key else title, text(source))
+
+
+def row_keys(result: Found | Empty | Rejected, column: str) -> list[RowKey]:
+    """One key column of each row a tool found."""
+    assert isinstance(result, Found)
+    rows = [block.source for block in result.blocks if isinstance(block.source, RowSource)]
+    assert len(rows) == len(result.blocks)
+    return [row.key[column] for row in rows]
 
 
 def text(source: RowSource) -> str:
@@ -328,8 +354,7 @@ async def test_race_results_put_unclassified_drivers_last_by_number(pool: Pool) 
 
     result = await RaceResults(PostgresRaceFacts(pool), MAX_ROWS).run({"session_key": RACE_KEY})
 
-    assert isinstance(result, Found)
-    assert [block.source.key["driver_number"] for block in result.blocks] == [55, 16, 1, 11]
+    assert row_keys(result, "driver_number") == [55, 16, 1, 11]
 
 
 @pytest.mark.anyio
@@ -518,4 +543,432 @@ def test_the_decline_offers_the_json_schema_of_its_input() -> None:
     assert (spec.name, spec.input_schema.get("required")) == (
         ToolName.DECLINE_QUESTION,
         ["reason", "suggestion_id"],
+    )
+
+
+def lap_row(lap: Lap) -> RowSource:
+    return bahrain_row(
+        RowTable.LAP,
+        {"driver_number": lap.driver_number, "lap_number": lap.lap_number},
+        {
+            **DRIVERS[lap.driver_number],
+            "date_start": lap.date_start,
+            "lap_duration": lap.lap_duration,
+            "duration_sector_1": lap.duration_sector_1,
+            "duration_sector_2": lap.duration_sector_2,
+            "duration_sector_3": lap.duration_sector_3,
+            "i1_speed": lap.i1_speed,
+            "i2_speed": lap.i2_speed,
+            "st_speed": lap.st_speed,
+            "is_pit_out_lap": lap.is_pit_out_lap,
+        },
+    )
+
+
+def message_row(message: RaceControl) -> RowSource:
+    return bahrain_row(
+        RowTable.RACE_CONTROL,
+        {"seq": message.seq},
+        {
+            "date": message.date,
+            "category": message.category,
+            "flag": message.flag,
+            "scope": message.scope,
+            "sector": message.sector,
+            "driver_number": message.driver_number,
+            "lap_number": message.lap_number,
+            "qualifying_phase": message.qualifying_phase,
+            "message": message.message,
+        },
+    )
+
+
+def weather_row(reading: Weather) -> RowSource:
+    return bahrain_row(
+        RowTable.WEATHER,
+        {"date": reading.date},
+        {
+            "air_temperature": reading.air_temperature,
+            "track_temperature": reading.track_temperature,
+            "humidity": reading.humidity,
+            "pressure": reading.pressure,
+            "rainfall": reading.rainfall,
+            "wind_speed": reading.wind_speed,
+            "wind_direction": reading.wind_direction,
+        },
+    )
+
+
+def readings_every_minute(count: int) -> tuple[Weather, ...]:
+    first = BAHRAIN.weather[0]
+    return tuple(
+        replace(first, date=first.date + timedelta(minutes=minute)) for minute in range(count)
+    )
+
+
+async def calibrated(pool: Pool) -> PostgresRaceFacts:
+    """Bahrain carrying the ten-lap calibration of `tests.simulated_race`, its driver 1 only."""
+    session = replace(BAHRAIN, starting_grid=GRID)
+    await load(pool, session)
+    calibration = replace(CALIBRATION, drivers=CALIBRATION.drivers[:1])
+    fingerprint = Fingerprint(content_hash(session), CALIBRATION_VERSION)
+    await PostgresCalibrationStore(pool).save(RACE_KEY, fingerprint, calibration, NOW)
+    return PostgresRaceFacts(pool)
+
+
+def simulate_tool(pool: Pool, facts: PostgresRaceFacts) -> SimulateStrategiesTool:
+    return SimulateStrategiesTool(facts, SimulateStrategies(PostgresCalibratedRaces(pool)))
+
+
+def strategy_body(stints: tuple[StrategyStint, ...]) -> list[dict[str, object]]:
+    return [
+        {
+            "compound": stint.compound,
+            "laps": stint.laps,
+            "tyre_age_at_start_laps": stint.tyre_age_at_start_laps,
+        }
+        for stint in stints
+    ]
+
+
+def test_the_t6_tools_offer_the_json_schema_of_their_input() -> None:
+    pool: Pool = connection_pool("postgresql://localhost/unused", 1, 1)
+    facts = PostgresRaceFacts(pool)
+    tools = (
+        LapTimes(facts, MAX_ROWS),
+        RaceControlMessages(facts, MAX_ROWS),
+        RaceWeather(facts),
+        simulate_tool(pool, facts),
+    )
+
+    assert [(tool.spec.name, tool.spec.input_schema.get("required")) for tool in tools] == [
+        (ToolName.LAP_TIMES, ["session_key", "driver_number", "from_lap", "to_lap"]),
+        (ToolName.RACE_CONTROL, ["session_key"]),
+        (ToolName.WEATHER, ["session_key"]),
+        (ToolName.SIMULATE_STRATEGIES, ["session_key", "strategies"]),
+    ]
+
+
+@pytest.mark.anyio
+async def test_lap_times_give_the_driver_laps_in_the_range_both_ends_included(
+    facts: PostgresRaceFacts,
+) -> None:
+    result = await LapTimes(facts, MAX_ROWS).run(
+        {"session_key": RACE_KEY, "driver_number": 1, "from_lap": 2, "to_lap": 3}
+    )
+
+    laps = {lap.lap_number: lap for lap in BAHRAIN.laps if lap.driver_number == 1}
+    assert result == Found((block(lap_row(laps[2])), block(lap_row(laps[3]))), omitted_rows=0)
+
+
+@pytest.mark.anyio
+async def test_lap_times_are_cut_at_the_cap(facts: PostgresRaceFacts) -> None:
+    result = await LapTimes(facts, max_rows=3).run(
+        {"session_key": RACE_KEY, "driver_number": 1, "from_lap": 1, "to_lap": 57}
+    )
+
+    assert row_keys(result, "lap_number") == [1, 2, 3]
+    assert isinstance(result, Found)
+    assert result.omitted_rows == 1
+
+
+@pytest.mark.anyio
+async def test_lap_times_outside_the_laps_held_say_so(facts: PostgresRaceFacts) -> None:
+    result = await LapTimes(facts, MAX_ROWS).run(
+        {"session_key": RACE_KEY, "driver_number": 1, "from_lap": 40, "to_lap": 57}
+    )
+
+    assert result == Empty("driver_number 1 has no laps 40 to 57 in session_key 9472")
+
+
+@pytest.mark.parametrize(
+    ("arguments", "message"),
+    [
+        pytest.param(
+            {"session_key": RACE_KEY, "driver_number": 44, "from_lap": 1, "to_lap": 2},
+            "driver_number 44 did not take part in session_key 9472",
+            id="driver",
+        ),
+        pytest.param(
+            {"session_key": 9999, "driver_number": 1, "from_lap": 1, "to_lap": 2},
+            "session_key 9999 is not in the clean model",
+            id="session",
+        ),
+        pytest.param(
+            {"session_key": RACE_KEY, "driver_number": 1, "from_lap": 5, "to_lap": 4},
+            ": Value error, to_lap must not come before from_lap",
+            id="order",
+        ),
+        pytest.param(
+            {"session_key": RACE_KEY, "driver_number": 1, "from_lap": 0, "to_lap": 4},
+            "from_lap: Input should be greater than 0",
+            id="zero",
+        ),
+        pytest.param(
+            {"session_key": RACE_KEY, "driver_number": 1, "from_lap": 1},
+            "to_lap: Field required",
+            id="missing",
+        ),
+    ],
+)
+@pytest.mark.anyio
+async def test_lap_times_reject_what_the_clean_model_lacks_or_an_inverted_range(
+    facts: PostgresRaceFacts, arguments: dict[str, object], message: str
+) -> None:
+    assert await LapTimes(facts, MAX_ROWS).run(arguments) == Rejected(message)
+
+
+@pytest.mark.anyio
+async def test_lap_times_of_a_driver_on_the_same_laps_from_one_lap_is_that_lap(
+    facts: PostgresRaceFacts,
+) -> None:
+    result = await LapTimes(facts, MAX_ROWS).run(
+        {"session_key": RACE_KEY, "driver_number": 16, "from_lap": 4, "to_lap": 4}
+    )
+
+    lap = next(lap for lap in BAHRAIN.laps if (lap.driver_number, lap.lap_number) == (16, 4))
+    assert result == Found((block(lap_row(lap)),), omitted_rows=0)
+
+
+@pytest.mark.anyio
+async def test_race_control_gives_every_message_in_the_order_it_was_sent(
+    facts: PostgresRaceFacts,
+) -> None:
+    result = await RaceControlMessages(facts, MAX_ROWS).run({"session_key": RACE_KEY})
+
+    assert result == Found(tuple(block(message_row(row)) for row in BAHRAIN.race_control), 0)
+
+
+@pytest.mark.parametrize(
+    ("arguments", "seqs"),
+    [
+        pytest.param({"category": "Drs"}, [4, 11], id="category"),
+        pytest.param({"from_lap": 2}, [11], id="from"),
+        pytest.param({"to_lap": 1}, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], id="to"),
+        pytest.param(
+            {"from_lap": 1, "to_lap": 1, "category": "Flag"}, [1, 5, 7, 8, 9, 10], id="all"
+        ),
+    ],
+)
+@pytest.mark.anyio
+async def test_race_control_filters_by_category_and_laps_leaving_out_a_message_without_a_lap(
+    pool: Pool, arguments: dict[str, object], seqs: list[int]
+) -> None:
+    without_lap = tuple(
+        replace(row, lap_number=None) if row.seq == 0 else row for row in BAHRAIN.race_control
+    )
+    await load(pool, replace(BAHRAIN, race_control=without_lap))
+
+    result = await RaceControlMessages(PostgresRaceFacts(pool), MAX_ROWS).run(
+        {"session_key": RACE_KEY, **arguments}
+    )
+
+    assert row_keys(result, "seq") == seqs
+
+
+@pytest.mark.anyio
+async def test_race_control_is_cut_at_the_cap(facts: PostgresRaceFacts) -> None:
+    result = await RaceControlMessages(facts, max_rows=5).run({"session_key": RACE_KEY})
+
+    assert isinstance(result, Found)
+    assert (len(result.blocks), result.omitted_rows) == (5, 7)
+
+
+@pytest.mark.anyio
+async def test_race_control_without_a_matching_message_says_so(facts: PostgresRaceFacts) -> None:
+    result = await RaceControlMessages(facts, MAX_ROWS).run(
+        {"session_key": RACE_KEY, "category": "SafetyCar"}
+    )
+
+    assert result == Empty("no race control message of session_key 9472 matches")
+
+
+@pytest.mark.parametrize(
+    ("arguments", "message"),
+    [
+        pytest.param(
+            {"session_key": 9999}, "session_key 9999 is not in the clean model", id="session"
+        ),
+        pytest.param(
+            {"session_key": RACE_KEY, "from_lap": 3, "to_lap": 2},
+            ": Value error, to_lap must not come before from_lap",
+            id="order",
+        ),
+        pytest.param(
+            {"session_key": RACE_KEY, "category": "Penalty"},
+            "category: Input should be 'Flag', 'Other', 'SessionStatus', 'Drs', 'SafetyCar' or"
+            " 'CarEvent'",
+            id="category",
+        ),
+    ],
+)
+@pytest.mark.anyio
+async def test_race_control_rejects_a_session_it_lacks_an_inverted_range_or_an_unknown_category(
+    facts: PostgresRaceFacts, arguments: dict[str, object], message: str
+) -> None:
+    assert await RaceControlMessages(facts, MAX_ROWS).run(arguments) == Rejected(message)
+
+
+@pytest.mark.anyio
+async def test_weather_gives_one_reading_every_ten_minutes(pool: Pool) -> None:
+    readings = readings_every_minute(25)
+    await load(pool, replace(BAHRAIN, weather=readings))
+
+    result = await RaceWeather(PostgresRaceFacts(pool)).run({"session_key": RACE_KEY})
+
+    expected = (readings[0], readings[10], readings[20])
+    assert result == Found(tuple(block(weather_row(reading)) for reading in expected), 0)
+
+
+@pytest.mark.anyio
+async def test_weather_keeps_thirty_readings_and_counts_the_rest(pool: Pool) -> None:
+    await load(pool, replace(BAHRAIN, weather=readings_every_minute(321)))
+
+    result = await RaceWeather(PostgresRaceFacts(pool)).run({"session_key": RACE_KEY})
+
+    assert isinstance(result, Found)
+    assert (len(result.blocks), result.omitted_rows) == (30, 3)
+
+
+@pytest.mark.anyio
+async def test_weather_of_a_session_without_readings_says_so(pool: Pool) -> None:
+    await load(pool, replace(BAHRAIN, weather=()))
+
+    result = await RaceWeather(PostgresRaceFacts(pool)).run({"session_key": RACE_KEY})
+
+    assert result == Empty("session_key 9472 has no weather readings")
+
+
+@pytest.mark.parametrize(
+    ("arguments", "message"),
+    [
+        pytest.param(
+            {"session_key": 9999}, "session_key 9999 is not in the clean model", id="session"
+        ),
+        pytest.param(
+            {"session_key": RACE_KEY, "from_lap": 1},
+            "from_lap: Extra inputs are not permitted",
+            id="extra",
+        ),
+    ],
+)
+@pytest.mark.anyio
+async def test_weather_rejects_a_session_it_lacks_or_an_input_it_does_not_take(
+    facts: PostgresRaceFacts, arguments: dict[str, object], message: str
+) -> None:
+    assert await RaceWeather(facts).run(arguments) == Rejected(message)
+
+
+@pytest.mark.anyio
+async def test_simulating_returns_the_simulator_answer_as_one_simulation_source(pool: Pool) -> None:
+    facts = await calibrated(pool)
+
+    result = await simulate_tool(pool, facts).run(
+        {
+            "session_key": RACE_KEY,
+            "driver_number": 1,
+            "strategies": [strategy_body(SOFT_THEN_HARD), strategy_body(HARD_ONLY)],
+        }
+    )
+
+    calibration = replace(CALIBRATION, drivers=CALIBRATION.drivers[:1])
+    strategies = (SOFT_THEN_HARD, HARD_ONLY)
+    source = SimulationSource(
+        session_key=RACE_KEY,
+        meeting_name="Bahrain Grand Prix",
+        year=2024,
+        driver_number=1,
+        strategies=strategies,
+        results=simulate(calibration, strategies, 1),
+        not_modelled=not_modelled(calibration),
+    )
+    assert result == Found(
+        (ResultBlock(source, "Bahrain Grand Prix 2024, simulation", SIMULATION_TEXT),), 0
+    )
+
+
+SIMULATION_TEXT = "\n".join(
+    (
+        "simulated for: driver_number 1",
+        "strategy 1: SOFT 4 laps from tyre age 0, HARD 6 laps from tyre age 0;"
+        " stops: in_lap 4 pit_loss_s 20.000; total_s: 928.100; gap_to_fastest_s: 15.100;"
+        " caveats: extrapolated_tyre_age",
+        "strategy 2: HARD 10 laps from tyre age 0; stops: none; total_s: 913.000;"
+        " gap_to_fastest_s: 0.000; caveats: extrapolated_tyre_age, one_dry_compound",
+        "not_modelled: standing_start, starting_fuel, wind, driver_aggressiveness,"
+        " track_temperature",
+    )
+)
+
+
+@pytest.mark.anyio
+async def test_a_strategy_the_race_cannot_run_comes_back_as_the_simulator_rejects_it(
+    pool: Pool,
+) -> None:
+    facts = await calibrated(pool)
+    too_short = (StrategyStint(Compound.HARD, 9, 0),)
+
+    result = await simulate_tool(pool, facts).run(
+        {"session_key": RACE_KEY, "strategies": [strategy_body(too_short)]}
+    )
+
+    assert isinstance(result, Found)
+    (only,) = result.blocks
+    assert isinstance(only.source, SimulationSource)
+    assert only.source.results == (StrategyRejected(StrategyRejection.LAPS_DO_NOT_ADD_UP, None),)
+    assert only.text.splitlines()[:2] == [
+        "simulated for: the average car",
+        "strategy 1: HARD 9 laps from tyre age 0; rejected: laps_do_not_add_up; stint_number: null",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("arguments", "message"),
+    [
+        pytest.param(
+            {"session_key": 9999, "strategies": [strategy_body(HARD_ONLY)]},
+            "session_key 9999 is not in the clean model",
+            id="session",
+        ),
+        pytest.param(
+            {
+                "session_key": RACE_KEY,
+                "driver_number": 16,
+                "strategies": [strategy_body(HARD_ONLY)],
+            },
+            "driver_number 16 has no calibrated pace in session_key 9472; leave it out to simulate"
+            " the average car",
+            id="driver",
+        ),
+        pytest.param(
+            {"session_key": RACE_KEY, "strategies": []},
+            "strategies: List should have at least 1 item after validation, not 0",
+            id="empty",
+        ),
+        pytest.param(
+            {"session_key": RACE_KEY, "strategies": [strategy_body(HARD_ONLY)], "seed": 1},
+            "seed: Extra inputs are not permitted",
+            id="extra",
+        ),
+    ],
+)
+@pytest.mark.anyio
+async def test_simulating_rejects_what_the_simulator_cannot_take(
+    pool: Pool, arguments: dict[str, object], message: str
+) -> None:
+    facts = await calibrated(pool)
+
+    assert await simulate_tool(pool, facts).run(arguments) == Rejected(message)
+
+
+@pytest.mark.anyio
+async def test_simulating_a_race_without_a_calibration_points_to_find_races(
+    facts: PostgresRaceFacts, pool: Pool
+) -> None:
+    result = await simulate_tool(pool, facts).run(
+        {"session_key": RACE_KEY, "strategies": [strategy_body(HARD_ONLY)]}
+    )
+
+    assert result == Rejected(
+        "session_key 9472 cannot be simulated; find_races says which races can"
     )

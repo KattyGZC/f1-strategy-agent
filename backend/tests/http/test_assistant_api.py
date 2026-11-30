@@ -36,9 +36,18 @@ from f1_strategy.application.assistant import (
     ResultBlock,
     StopReason,
     TextDelta,
+    ToolCall,
     TurnEnd,
 )
-from f1_strategy.domain.assistant import AnswerError, RowSource, RowTable, ToolName
+from f1_strategy.domain.assistant import (
+    AnswerError,
+    RowSource,
+    RowTable,
+    SimulationSource,
+    ToolName,
+)
+from f1_strategy.domain.clean import Compound
+from f1_strategy.domain.strategy import StrategyStint, not_modelled, simulate
 from tests.assistant_fakes import (
     LIMITS,
     USAGE,
@@ -53,7 +62,8 @@ from tests.assistant_fakes import (
     strategy_call,
     tool_turn,
 )
-from tests.http.api import error_body
+from tests.http.api import RACE_CALIBRATION, SESSION, error_body
+from tests.simulated_race import HARD_ONLY, SOFT_THEN_HARD
 
 QUESTION = "How many stops did Norris make at Monza 2024?"
 # A closed stream that does not cancel its answer would wait on it for ever.
@@ -232,6 +242,59 @@ def test_an_answer_streams_its_steps_text_and_citations_and_ends_answered(
         ("done", {"kind": "done", "outcome": "answered"}),
     ]
     assert strategy.calls == [{"session_key": 9590, "driver_number": 4}]
+
+
+@pytest.mark.usefixtures("calibrated")
+def test_a_cited_simulation_holds_the_request_and_the_response_of_the_simulations_route(
+    settings: ApiSettings,
+) -> None:
+    strategies = (SOFT_THEN_HARD, HARD_ONLY, (StrategyStint(Compound.HARD, 9, 0),))
+    simulation = SimulationSource(
+        session_key=SESSION,
+        meeting_name="Bahrain Grand Prix",
+        year=2024,
+        driver_number=None,
+        strategies=strategies,
+        results=simulate(RACE_CALIBRATION, strategies, None),
+        not_modelled=not_modelled(RACE_CALIBRATION),
+    )
+    found = Found((ResultBlock(simulation, title="simulation", text="total_s: 913.0"),), 0)
+    tool = FakeTool(ToolName.SIMULATE_STRATEGIES, [found])
+    call = ToolCall("call_1", ToolName.SIMULATE_STRATEGIES, {"session_key": SESSION})
+    script: ModelScript = [tool_turn(call), final_turn(TextDelta("Hards only."), cite(simulation))]
+    request = {
+        "session_key": SESSION,
+        "strategies": [
+            [
+                {"compound": stint.compound, "laps": stint.laps, "tyre_age_at_start_laps": 0}
+                for stint in stints
+            ]
+            for stints in strategies
+        ],
+    }
+
+    with client_with(settings, available(script, (tool,))) as client:
+        events = answer_events(client).events
+        simulated = client.post("/api/simulations", json=request).json()
+
+    source = {
+        "kind": "simulation",
+        "session_key": SESSION,
+        "meeting_name": "Bahrain Grand Prix",
+        "year": 2024,
+        "driver_number": None,
+        "strategies": request["strategies"],
+        **simulated,
+    }
+    assert events[-2:] == [
+        ("citation", {"kind": "citation", "number": 1, "source": source}),
+        ("done", {"kind": "done", "outcome": "answered"}),
+    ]
+    assert simulated["results"][2] == {
+        "outcome": "rejected",
+        "reason": "laps_do_not_add_up",
+        "stint_number": None,
+    }
 
 
 def test_a_declined_question_names_its_reason_and_suggestion(settings: ApiSettings) -> None:

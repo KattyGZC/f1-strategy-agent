@@ -24,6 +24,7 @@ from f1_strategy.domain.assistant import (
     DeclineReason,
     RowSource,
     RowTable,
+    Source,
     ToolName,
     source_id,
 )
@@ -149,5 +150,5 @@ class FakeDecline:
 DECLINED = Declined(DeclineReason.FUTURE_RACE, "norris_monza_stops")
 
 
-def cite(source: RowSource) -> CitationDelta:
+def cite(source: Source) -> CitationDelta:
     return CitationDelta(source_id(source))

@@ -5,7 +5,7 @@ race's calibration with its pit loss (ADR 0014, ADR 0015), its read for the simu
 
 from collections.abc import AsyncIterator, Collection
 from contextlib import asynccontextmanager
-from dataclasses import astuple, dataclass
+from dataclasses import asdict, astuple, dataclass
 from datetime import datetime
 from enum import StrEnum
 from typing import LiteralString
@@ -74,12 +74,12 @@ type Pool = AsyncConnectionPool[AsyncConnection[TupleRow]]
 type EnumTypes = tuple[tuple[str, type[StrEnum]], ...]
 
 # The database enum type of each closed set the replayed tables hold (migration 0002).
-REPLAYED_ENUM_TYPES: EnumTypes = (
-    ("compound", Compound),
+RACE_CONTROL_ENUM_TYPES: EnumTypes = (
     ("race_control_category", RaceControlCategory),
     ("flag", Flag),
     ("flag_scope", FlagScope),
 )
+REPLAYED_ENUM_TYPES: EnumTypes = (("compound", Compound), *RACE_CONTROL_ENUM_TYPES)
 CATALOG_ENUM_TYPES: EnumTypes = (("session_type", SessionType), ("session_name", SessionName))
 # The database enum type of each closed set the calibration tables hold (migrations 0003, 0004).
 CALIBRATION_ENUM_TYPES: EnumTypes = (
@@ -195,6 +195,17 @@ RACE_HEADER_QUERY = """
     SELECT s.session_key, m.year, m.meeting_name
     FROM session s JOIN meeting m USING (meeting_key) WHERE s.session_key = %s
 """
+LAPS_WHERE = """
+    session_key = %(session_key)s AND driver_number = %(driver_number)s
+    AND lap_number BETWEEN %(from_lap)s AND %(to_lap)s
+"""
+# A message without a lap matches no lap bound, so a bounded read leaves it out.
+RACE_CONTROL_WHERE = """
+    session_key = %(session_key)s
+    AND (%(from_lap)s::integer IS NULL OR lap_number >= %(from_lap)s)
+    AND (%(to_lap)s::integer IS NULL OR lap_number <= %(to_lap)s)
+    AND (%(category)s::race_control_category IS NULL OR category = %(category)s)
+"""
 
 RUN_COLUMNS = (
     "status, input_fingerprint, transform_version, error_kind, loaded_fingerprint, loaded_version"
@@ -234,6 +245,45 @@ class RaceClassification:
     drivers: tuple[DriverSession, ...]
     results: tuple[SessionResult, ...]
     starting_grid: tuple[StartingGrid, ...]
+
+
+@dataclass(frozen=True)
+class LapRange:
+    session_key: int
+    driver_number: int
+    from_lap: int
+    to_lap: int
+
+
+@dataclass(frozen=True)
+class DriverLaps:
+    """`driver` is None when the driver did not take part in the session."""
+
+    race: RaceHeader
+    driver: DriverSession | None
+    laps: tuple[Lap, ...]
+
+
+@dataclass(frozen=True)
+class MessageFilter:
+    """A bound or category left None does not filter."""
+
+    session_key: int
+    from_lap: int | None
+    to_lap: int | None
+    category: RaceControlCategory | None
+
+
+@dataclass(frozen=True)
+class RaceMessages:
+    race: RaceHeader
+    messages: tuple[RaceControl, ...]
+
+
+@dataclass(frozen=True)
+class WeatherReadings:
+    race: RaceHeader
+    readings: tuple[Weather, ...]
 
 
 @dataclass(frozen=True)
@@ -676,6 +726,49 @@ class PostgresRaceFacts:
                 pits=await read(Pit, "pit", "lap_number"),
             )
 
+    async def race(self, session_key: int) -> RaceHeader | None:
+        """None when the clean model does not hold the session."""
+        async with _tool_read(self._pool) as connection:
+            return await _race_header(connection, session_key)
+
+    async def laps(self, lap_range: LapRange) -> DriverLaps | None:
+        """The driver's laps within the range, both ends included; None when the clean model
+        does not hold the session."""
+        async with _tool_read(self._pool) as connection:
+            race = await _race_header(connection, lap_range.session_key)
+            if race is None:
+                return None
+            drivers = await _DriverReader(
+                connection, lap_range.session_key, lap_range.driver_number
+            )(DriverSession, "driver_session", "driver_number")
+            laps = await _FilteredReader(connection, LAPS_WHERE, asdict(lap_range))(
+                Lap, "lap", ("lap_number",)
+            )
+            return DriverLaps(race, drivers[0] if drivers else None, laps)
+
+    async def race_control(self, message_filter: MessageFilter) -> RaceMessages | None:
+        """The session's messages that pass the filter, in the order race control sent them;
+        None when the clean model does not hold the session."""
+        async with _tool_read(self._pool) as connection:
+            race = await _race_header(connection, message_filter.session_key)
+            if race is None:
+                return None
+            await _register_enums(connection, RACE_CONTROL_ENUM_TYPES)
+            messages = await _FilteredReader(
+                connection, RACE_CONTROL_WHERE, asdict(message_filter)
+            )(RaceControl, "race_control", ("seq",))
+            return RaceMessages(race, messages)
+
+    async def weather(self, session_key: int) -> WeatherReadings | None:
+        """Every reading of the session, the earliest first; None when the clean model does
+        not hold the session."""
+        async with _tool_read(self._pool) as connection:
+            race = await _race_header(connection, session_key)
+            if race is None:
+                return None
+            readings = await _SessionReader(connection, session_key)(Weather, "weather", ("date",))
+            return WeatherReadings(race, readings)
+
 
 @asynccontextmanager
 async def read_only(pool: Pool) -> AsyncIterator[AsyncConnection[TupleRow]]:
@@ -723,6 +816,32 @@ class _DriverReader:
         )
         async with self._connection.cursor(row_factory=class_row(row_type)) as cursor:
             await cursor.execute(query, self._key)
+            return tuple(await cursor.fetchall())
+
+
+class _FilteredReader:
+    def __init__(
+        self,
+        connection: AsyncConnection[TupleRow],
+        where: LiteralString,
+        parameters: dict[str, object],
+    ) -> None:
+        self._connection = connection
+        self._where = where
+        self._parameters = parameters
+
+    async def __call__[T: CleanRecord](
+        self, row_type: type[T], table: str, order_by: tuple[str, ...]
+    ) -> tuple[T, ...]:
+        statement = sql.SQL("SELECT {columns} FROM {table} WHERE {where} ORDER BY {key}")
+        query = statement.format(
+            columns=_identifiers(column_names(row_type)),
+            table=sql.Identifier(table),
+            where=sql.SQL(self._where),
+            key=_identifiers(order_by),
+        )
+        async with self._connection.cursor(row_factory=class_row(row_type)) as cursor:
+            await cursor.execute(query, self._parameters)
             return tuple(await cursor.fetchall())
 
 
