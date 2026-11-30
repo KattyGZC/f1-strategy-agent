@@ -262,8 +262,18 @@ def _text(text: str) -> TextBlockParam:
 
 
 async def _model_events(stream: AsyncMessageStream[None]) -> AsyncIterator[ModelEvent]:
+    """A cited block's citations arrive before its text; they are held until the block ends, so
+    each follows the text it cites, as the port promises."""
+    held: list[CitationDelta] = []
     async for event in stream:
         model_event = _model_event(event)
+        if isinstance(model_event, CitationDelta):
+            held.append(model_event)
+            continue
+        if event.type == "content_block_stop":
+            for citation in held:
+                yield citation
+            held.clear()
         if model_event is not None:
             yield model_event
 

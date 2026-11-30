@@ -1,7 +1,9 @@
 """The Claude adapter through the real `anthropic` client, its HTTP answered from fixtures.
 
-The streams under `fixtures/anthropic/` are written by hand in the documented event format
-until a live session records them (phase 6 plan, T4); the edge cases are built inline.
+`fixtures/anthropic/norris_monza_turn_*.sse` are the three model turns of one real answer to the
+first suggestion, recorded by `tests/record_anthropic.py` on 2026-11-30 against Monza 2024
+(`session_key` 9590). An error inside a stream and the spend limits cannot be provoked on
+purpose: `overloaded_mid_stream.sse` and the inline errors follow the documented shapes.
 """
 
 import json
@@ -60,6 +62,11 @@ TOOL_TURN_RECORD = (
     {"type": "tool_use", "id": "toolu_01", "name": "driver_strategy", "input": NORRIS},
 )
 STINT_SOURCE = "row:stint:9590:4:2"
+MONZA = {"session_key": 9590}
+TURN_2_TEXT = (
+    "Norris is usually #4; verify via results? Call strategy directly with 4, and results to"
+    " confirm."
+)
 
 type Reply = httpx2.Response | Exception
 
@@ -150,43 +157,90 @@ async def one_turn(
     return events, api
 
 
-@pytest.mark.anyio
-async def test_a_tool_turn_streams_its_text_then_the_call_and_ends_with_its_record() -> None:
-    events, _ = await one_turn([stream_of("tool_turn")])
+def joined(events: Sequence[ModelEvent]) -> list[ModelEvent]:
+    """The events with each run of text deltas as one, since the model splits text anywhere."""
+    merged: list[ModelEvent] = []
+    for event in events:
+        last = merged[-1] if merged else None
+        if isinstance(event, TextDelta) and isinstance(last, TextDelta):
+            merged[-1] = TextDelta(last.text + event.text)
+        else:
+            merged.append(event)
+    return merged
 
-    assert events == [
-        TextDelta("Let me check "),
-        TextDelta("his stints."),
-        ToolCall("toolu_01", ToolName.DRIVER_STRATEGY, NORRIS),
+
+@pytest.mark.anyio
+async def test_a_tool_turn_streams_its_text_then_its_calls_and_ends_with_its_record() -> None:
+    events, _ = await one_turn([stream_of("norris_monza_turn_2")])
+
+    strategy = ToolCall("toolu_01St6y8dNz2M8MQoxBkqV9s8", ToolName.DRIVER_STRATEGY, NORRIS)
+    results = ToolCall("toolu_01AZWtDP7HTtmgseZSou9Bs1", ToolName.RACE_RESULTS, MONZA)
+    assert joined(events) == [
+        TextDelta(TURN_2_TEXT),
+        results,
+        strategy,
         TurnEnd(
             StopReason.TOOL_USE,
             TokenUsage(
-                input_tokens=212, cache_write_tokens=1934, cache_read_tokens=0, output_tokens=118
+                input_tokens=2, cache_write_tokens=1352, cache_read_tokens=1270, output_tokens=157
             ),
-            TOOL_TURN_RECORD,
+            (
+                {"type": "text", "text": TURN_2_TEXT},
+                tool_use_block(results),
+                tool_use_block(strategy),
+            ),
         ),
     ]
 
 
-@pytest.mark.anyio
-async def test_a_citation_names_its_block_after_the_text_it_cites() -> None:
-    events, _ = await one_turn([stream_of("cited_answer")])
+def tool_use_block(call: ToolCall) -> dict[str, object]:
+    return {
+        "type": "tool_use",
+        "id": call.call_id,
+        "name": call.tool,
+        "input": call.arguments,
+        "caller": {"type": "direct"},
+    }
 
-    assert events[:4] == [
-        TextDelta("Norris stopped once: "),
-        TextDelta("he ran the hards from lap 17 to 53"),
-        CitationDelta(STINT_SOURCE),
+
+@pytest.mark.anyio
+async def test_each_citation_follows_the_text_it_cites() -> None:
+    events, _ = await one_turn([stream_of("norris_monza_turn_3")])
+
+    *answer, end = joined(events)
+    assert answer == [
+        TextDelta(
+            "Lando Norris stopped **twice** at the 2024 Italian Grand Prix at Monza. He used two"
+            " compounds: one set of Mediums and then two sets of Hards.\n\n- **Stint 1:** Medium,"
+            " laps 1\u201314, on new tyres"
+        ),
+        CitationDelta("row:stint:9590:4:1"),
+        TextDelta("\n- **First stop:** on lap 14, with 24.1 s in the pit lane"),
+        CitationDelta("row:pit:9590:4:14"),
+        TextDelta("\n- **Stint 2:** Hard, laps 15\u201332, on new tyres"),
+        CitationDelta("row:stint:9590:4:2"),
+        TextDelta("\n- **Second stop:** on lap 32, with 24.8 s in the pit lane"),
+        CitationDelta("row:pit:9590:4:32"),
+        TextDelta("\n- **Stint 3:** Hard, laps 33\u201353, on new tyres"),
+        CitationDelta("row:stint:9590:4:3"),
+        TextDelta(
+            "\n\nThe data gives only the time spent in the pit lane. It has no figure for how long"
+            " the car was stationary at either stop.\n\nHe finished 3rd for McLaren, 6.153 s"
+            " behind the winner"
+        ),
+        CitationDelta("row:session_result:9590:4"),
+        TextDelta(", Charles Leclerc (Ferrari)"),
+        CitationDelta("row:session_result:9590:16"),
         TextDelta("."),
     ]
-    end = events[4]
     assert isinstance(end, TurnEnd)
     assert (end.stop_reason, end.usage) == (
         StopReason.END_TURN,
         TokenUsage(
-            input_tokens=96, cache_write_tokens=410, cache_read_tokens=1934, output_tokens=64
+            input_tokens=2, cache_write_tokens=5555, cache_read_tokens=2622, output_tokens=446
         ),
     )
-    assert len(events) == 5
+    assert [block["type"] for block in end.record] == ["thinking", *["text"] * 15]
 
 
 @pytest.mark.anyio
@@ -218,7 +272,7 @@ async def test_a_citation_of_anything_but_a_search_result_is_ignored() -> None:
 
 @pytest.mark.anyio
 async def test_the_first_request_sends_the_model_the_prompt_the_tools_and_the_question() -> None:
-    _, api = await one_turn([stream_of("tool_turn")])
+    _, api = await one_turn([stream_of("norris_monza_turn_1")])
 
     assert api.bodies == [
         {
@@ -266,7 +320,7 @@ async def test_a_later_request_replays_the_turn_and_sends_each_result_as_its_kin
         ),
     ]
 
-    _, api = await one_turn([stream_of("cited_answer")], transcript)
+    _, api = await one_turn([stream_of("norris_monza_turn_3")], transcript)
 
     assert api.bodies[0]["messages"] == [
         {"role": "user", "content": [{"type": "text", "text": QUESTION}]},
@@ -329,7 +383,7 @@ async def test_a_result_that_lost_no_rows_carries_no_notice() -> None:
         ToolReplies((ToolReply("toolu_01", STINTS_FOUND),)),
     ]
 
-    _, api = await one_turn([stream_of("cited_answer")], transcript)
+    _, api = await one_turn([stream_of("norris_monza_turn_3")], transcript)
 
     replies = api.bodies[0]["messages"]
     assert isinstance(replies, list)
@@ -422,7 +476,7 @@ async def test_a_tool_without_a_description_is_not_offered() -> None:
     weather = ToolSpec(ToolName.WEATHER, {"type": "object"})
 
     with pytest.raises(UndescribedToolError, match="weather"):
-        await one_turn([stream_of("tool_turn")], specs=(weather,))
+        await one_turn([stream_of("norris_monza_turn_1")], specs=(weather,))
 
 
 def test_the_tools_the_api_offers_today_are_all_described() -> None:
