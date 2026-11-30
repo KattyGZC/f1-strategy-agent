@@ -38,6 +38,15 @@ def settings(postgres_server_uri: str, redis_server_uri: str) -> ApiSettings:
         replay_append_batch=2,
         assistant_enabled=False,
         assistant_question_max_chars=500,
+        anthropic_api_key=SecretStr(""),
+        assistant_model="claude-opus-5-5",
+        assistant_model_effort="medium",
+        assistant_max_output_tokens=2048,
+        assistant_model_max_retries=1,
+        assistant_model_timeout_s=45,
+        assistant_answer_timeout_s=60,
+        assistant_max_tool_rounds=6,
+        assistant_tool_max_rows=60,
     )
 
 

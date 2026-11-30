@@ -11,6 +11,7 @@ import pytest
 from fastapi import Request
 from fastapi.sse import ServerSentEvent
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from f1_strategy.adapters.assistant_suggestions import SUGGESTIONS
 from f1_strategy.adapters.assistant_tools import DeclineQuestion
@@ -297,17 +298,17 @@ def test_every_answer_error_is_an_api_error_code_with_a_detail() -> None:
     assert set(ANSWER_ERROR_DETAILS) == set(AnswerError)
 
 
-def test_an_enabled_assistant_does_not_start_without_its_language_model(
-    settings: ApiSettings,
-) -> None:
-    enabled = settings.model_copy(update={"assistant_enabled": True})
+def test_an_enabled_assistant_starts_available_with_its_model(settings: ApiSettings) -> None:
+    enabled = settings.model_copy(
+        update={"assistant_enabled": True, "anthropic_api_key": SecretStr("sk-test")}
+    )
     options = {"loop_factory": asyncio.SelectorEventLoop}
 
-    with (
-        pytest.raises(RuntimeError, match="language model adapter"),
-        TestClient(create_app(lambda: api_services(enabled)), backend_options=options),
-    ):
-        pass
+    with TestClient(create_app(lambda: api_services(enabled)), backend_options=options) as client:
+        response = client.get("/api/assistant")
+
+    assert response.status_code == 200
+    assert response.json()["state"] == "available"
 
 
 @pytest.mark.anyio

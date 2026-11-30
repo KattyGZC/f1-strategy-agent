@@ -12,16 +12,25 @@ from typing import Annotated
 
 from fastapi import Depends, Request
 
+from f1_strategy.adapters.assistant_tools import (
+    DeclineQuestion,
+    DriverStrategy,
+    FindRaces,
+    RaceResults,
+)
 from f1_strategy.adapters.clean_store import (
+    Pool,
     PostgresCalibratedRaces,
     PostgresPing,
+    PostgresRaceFacts,
     PostgresReplayRows,
     PostgresSessionCatalog,
     connection_pool,
 )
+from f1_strategy.adapters.language_model import ClaudeModel, ModelOptions, anthropic_client
 from f1_strategy.adapters.replay_store import RedisPing, RedisReplayStore, redis_client
 from f1_strategy.adapters.settings import ApiSettings
-from f1_strategy.application.assistant import AnswerQuestion
+from f1_strategy.application.assistant import AnswerLimits, AnswerQuestion
 from f1_strategy.application.readiness import CheckReadiness, Dependency
 from f1_strategy.application.replay import (
     ControlReplay,
@@ -103,11 +112,6 @@ def process_owner() -> str:
 @asynccontextmanager
 async def api_services(settings: ApiSettings) -> AsyncIterator[ApiServices]:
     """The services, open for the block; leaving it stops this process's producers first."""
-    if settings.assistant_enabled:
-        raise RuntimeError(
-            "ASSISTANT_ENABLED is true, but the language model adapter it needs is not built"
-            " yet (phase 6 plan, T4); set it to false"
-        )
     pool = connection_pool(
         settings.postgres_uri.get_secret_value(),
         max_size=settings.postgres_pool_size,
@@ -132,7 +136,7 @@ async def api_services(settings: ApiSettings) -> AsyncIterator[ApiServices]:
         ProduceReplay(rows, store, policy, clock, owner=process_owner()), store
     )
     try:
-        async with pool:
+        async with pool, assistant_service(settings, pool, clock) as assistant:
             try:
                 yield ApiServices(
                     start=StartReplay(rows, store, producers, clock, new_replay_id),
@@ -144,7 +148,7 @@ async def api_services(settings: ApiSettings) -> AsyncIterator[ApiServices]:
                     list_races=ListRaces(races),
                     read_race=ReadRace(races),
                     simulate=SimulateStrategies(races),
-                    assistant=AssistantDisabled(),
+                    assistant=assistant,
                     readiness=CheckReadiness(
                         {
                             Dependency.POSTGRES: PostgresPing(pool),
@@ -157,3 +161,42 @@ async def api_services(settings: ApiSettings) -> AsyncIterator[ApiServices]:
                 await producers.aclose()
     finally:
         await redis.aclose()
+
+
+@asynccontextmanager
+async def assistant_service(
+    settings: ApiSettings, pool: Pool, clock: SystemClock
+) -> AsyncIterator[Assistant]:
+    """The assistant with T2's data tools when it is enabled; leaving the block closes its model
+    client."""
+    if not settings.assistant_enabled:
+        yield AssistantDisabled()
+        return
+    client = anthropic_client(
+        settings.anthropic_api_key.get_secret_value(),
+        settings.assistant_model_max_retries,
+        settings.assistant_model_timeout_s,
+    )
+    model = ClaudeModel(
+        client,
+        ModelOptions(
+            settings.assistant_model,
+            settings.assistant_max_output_tokens,
+            settings.assistant_model_effort,
+        ),
+    )
+    facts = PostgresRaceFacts(pool)
+    max_rows = settings.assistant_tool_max_rows
+    tools = (
+        FindRaces(facts, max_rows),
+        RaceResults(facts, max_rows),
+        DriverStrategy(facts, max_rows),
+    )
+    limits = AnswerLimits(settings.assistant_max_tool_rounds, settings.assistant_answer_timeout_s)
+    try:
+        yield AssistantAvailable(
+            AnswerQuestion(model, tools, DeclineQuestion(), clock, limits),
+            settings.assistant_question_max_chars,
+        )
+    finally:
+        await model.aclose()

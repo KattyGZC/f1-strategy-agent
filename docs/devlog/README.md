@@ -30,6 +30,8 @@ Entries are written with the `devlog` skill (`.claude/skills/devlog/`) at the en
 | 2026-11-25 | [01. Phase 6: the answer's contract and the tool loop](2026-11-25-01-phase-6-answer-loop.md) |
 | 2026-11-25 | [02. Phase 6: the first data tools](2026-11-25-02-phase-6-first-data-tools.md) |
 | 2026-11-25 | [03. Phase 6: the assistant's HTTP contract](2026-11-25-03-phase-6-assistant-http.md) |
+| 2026-11-26 | [01. Phase 6: the Anthropic adapter, before its recording](2026-11-26-01-phase-6-anthropic-adapter.md) |
+| 2026-11-30 | [01. Phase 6: the recorded answer closes T4](2026-11-30-01-phase-6-recorded-answer.md) |
 
 ## Template
 

@@ -106,6 +106,22 @@ async def test_an_answer_streams_its_steps_text_and_citations_and_ends_answered(
 
 
 @pytest.mark.anyio
+async def test_the_next_turn_gets_back_the_providers_record_of_the_last_one() -> None:
+    strategy = FakeTool(ToolName.DRIVER_STRATEGY, [STINTS_FOUND])
+    record = ({"type": "thinking", "thinking": "", "signature": "sig"},)
+    model = FakeModel(
+        [
+            [strategy_call(), TurnEnd(StopReason.TOOL_USE, USAGE, record)],
+            final_turn(TextDelta("Once.")),
+        ]
+    )
+
+    await answer(model, [strategy])
+
+    assert model.transcripts[1][1] == ModelTurn("", (strategy_call(),), record)
+
+
+@pytest.mark.anyio
 async def test_every_turn_is_offered_the_data_tools_and_the_decline() -> None:
     strategy = FakeTool(ToolName.DRIVER_STRATEGY, [])
     weather = FakeTool(ToolName.WEATHER, [])
