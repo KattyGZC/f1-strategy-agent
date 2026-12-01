@@ -135,7 +135,7 @@
           "source": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/RowSourceBody"
+                "$ref": "#/components/schemas/SourceBody"
               },
               {
                 "type": "null"
@@ -1788,6 +1788,92 @@
         ],
         "title": "SimulationResponse",
         "type": "object"
+      },
+      "SimulationSourceBody": {
+        "description": "The request and the response of `POST /api/simulations`, beside the race's name.",
+        "properties": {
+          "driver_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Driver Number"
+          },
+          "kind": {
+            "const": "simulation",
+            "default": "simulation",
+            "title": "Kind",
+            "type": "string"
+          },
+          "meeting_name": {
+            "title": "Meeting Name",
+            "type": "string"
+          },
+          "not_modelled": {
+            "items": {
+              "$ref": "#/components/schemas/NotModelled"
+            },
+            "title": "Not Modelled",
+            "type": "array"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/StrategyResponse"
+            },
+            "title": "Results",
+            "type": "array"
+          },
+          "session_key": {
+            "title": "Session Key",
+            "type": "integer"
+          },
+          "strategies": {
+            "items": {
+              "items": {
+                "$ref": "#/components/schemas/StintRequest"
+              },
+              "type": "array"
+            },
+            "title": "Strategies",
+            "type": "array"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "session_key",
+          "meeting_name",
+          "year",
+          "driver_number",
+          "strategies",
+          "results",
+          "not_modelled"
+        ],
+        "title": "SimulationSourceBody",
+        "type": "object"
+      },
+      "SourceBody": {
+        "discriminator": {
+          "mapping": {
+            "row": "#/components/schemas/RowSourceBody",
+            "simulation": "#/components/schemas/SimulationSourceBody"
+          },
+          "propertyName": "kind"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/RowSourceBody"
+          },
+          {
+            "$ref": "#/components/schemas/SimulationSourceBody"
+          }
+        ]
       },
       "SpeedRequest": {
         "properties": {

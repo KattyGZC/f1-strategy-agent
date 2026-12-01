@@ -16,7 +16,11 @@ from f1_strategy.adapters.assistant_tools import (
     DeclineQuestion,
     DriverStrategy,
     FindRaces,
+    LapTimes,
+    RaceControlMessages,
     RaceResults,
+    RaceWeather,
+    SimulateStrategiesTool,
 )
 from f1_strategy.adapters.clean_store import (
     Pool,
@@ -167,7 +171,7 @@ async def api_services(settings: ApiSettings) -> AsyncIterator[ApiServices]:
 async def assistant_service(
     settings: ApiSettings, pool: Pool, clock: SystemClock
 ) -> AsyncIterator[Assistant]:
-    """The assistant with T2's data tools when it is enabled; leaving the block closes its model
+    """The assistant with its tools when it is enabled; leaving the block closes its model
     client."""
     if not settings.assistant_enabled:
         yield AssistantDisabled()
@@ -191,6 +195,10 @@ async def assistant_service(
         FindRaces(facts, max_rows),
         RaceResults(facts, max_rows),
         DriverStrategy(facts, max_rows),
+        LapTimes(facts, max_rows),
+        RaceControlMessages(facts, max_rows),
+        RaceWeather(facts),
+        SimulateStrategiesTool(facts, SimulateStrategies(PostgresCalibratedRaces(pool))),
     )
     limits = AnswerLimits(settings.assistant_max_tool_rounds, settings.assistant_answer_timeout_s)
     try:

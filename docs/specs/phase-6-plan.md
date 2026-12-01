@@ -83,9 +83,9 @@ Verification: `make check`. Files: `frontend/src/assistant/` (3 to 5 files), `Sc
 
 #### T6. `lap_times`, `race_control`, `weather`, `simulate_strategies`
 
-- [ ] The three row tools with their bounds (lap range, category, readings every 10 minutes, at most 30).
-- [ ] `simulate_strategies` calls the phase 5 use case with the body of `POST /api/simulations`, and returns one `simulation` source; the panel shows it.
-- [ ] Tests as in T2, and a simulation the race cannot run coming back as the simulator's own rejection.
+- [x] The three row tools with their bounds (lap range, category, readings every 10 minutes, at most 30).
+- [x] `simulate_strategies` calls the phase 5 use case with the body of `POST /api/simulations`, and returns one `simulation` source; the panel shows it.
+- [x] Tests as in T2, and a simulation the race cannot run coming back as the simulator's own rejection.
 
 Verification: `make check`. Files: the tools module, its test, the panel. Size M. Depends on T2 and T5.
 

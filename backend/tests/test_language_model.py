@@ -473,10 +473,10 @@ async def test_any_other_error_fails_the_answer_as_itself(reply: Reply) -> None:
 
 @pytest.mark.anyio
 async def test_a_tool_without_a_description_is_not_offered() -> None:
-    weather = ToolSpec(ToolName.WEATHER, {"type": "object"})
+    rules = ToolSpec(ToolName.SEARCH_RULES, {"type": "object"})
 
-    with pytest.raises(UndescribedToolError, match="weather"):
-        await one_turn([stream_of("norris_monza_turn_1")], specs=(weather,))
+    with pytest.raises(UndescribedToolError, match="search_rules"):
+        await one_turn([stream_of("norris_monza_turn_1")], specs=(rules,))
 
 
 def test_the_tools_the_api_offers_today_are_all_described() -> None:
@@ -484,6 +484,10 @@ def test_the_tools_the_api_offers_today_are_all_described() -> None:
         ToolName.FIND_RACES,
         ToolName.RACE_RESULTS,
         ToolName.DRIVER_STRATEGY,
+        ToolName.LAP_TIMES,
+        ToolName.RACE_CONTROL,
+        ToolName.WEATHER,
+        ToolName.SIMULATE_STRATEGIES,
         ToolName.DECLINE_QUESTION,
     }
 
