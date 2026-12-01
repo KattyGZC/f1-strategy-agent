@@ -47,6 +47,8 @@ Fase 5, el simulador:
 
 - **La pantalla del asistente**, la pestaña Assistant (`#/assistant`): las preguntas sugeridas, que se preguntan con un toque, y un cuadro de pregunta con el límite de largo de la API, con una línea que dice que la pregunta se envía a los proveedores del modelo y no se guarda en ningún lado. La respuesta muestra como pasos las herramientas que usa mientras corren, y después transmite su texto en párrafos, viñetas y negritas, leídos por un parser propio del frontend y nunca mostrados como HTML, así que un enlace o una etiqueta que escriba el modelo quedan como texto plano ([ADR 0022](docs/adr/0022-the-assistants-threat-model-and-budget.md)). Cada cita abre un panel con la fila que nombra, con los nombres de columna del modelo limpio, o con la simulación que nombra: las estrategias pedidas y la respuesta del simulador, como la muestra la pestaña Simulator. Una respuesta que termina antes muestra su mensaje y el id de la petición; una pregunta rechazada muestra por qué. Mientras el asistente está apagado o en pausa, la pestaña lo dice.
 
+- **El Reglamento Deportivo de la FIA, guardado por edición** ([ADR 0024](docs/adr/0024-regulations-by-edition-embedded-in-pgvector.md)): un manifiesto versionado lista cada edición de 2024 a 2026 (la Sección B en 2026) con su issue, revisión, fecha del issue, URL en fia.com y SHA-256, y `make ingest-rules` guarda cada PDF en MongoDB tal como llega. El asistente todavía no busca en ellas.
+
 ## Ejecutarlo en local
 
 Requisitos: Docker, [uv](https://docs.astral.sh/uv/), Node.js 22 y GNU Make.
@@ -56,7 +58,7 @@ cp .env.example .env
 make up
 ```
 
-Abre http://localhost:8080; la pantalla del replay lista las sesiones cargadas con `make transform` (más abajo), y la pestaña Simulator las carreras calibradas con `make calibrate`. `make down` detiene el stack. `make up` también lleva el esquema de PostgreSQL a la última migración; `make migrate` hace solo eso. Un `.env` copiado antes de la fase 2 necesita las líneas nuevas `POSTGRES_CONNECT_TIMEOUT_S` y `TRANSFORM_*` de `.env.example`, y uno copiado antes de la fase 3 las líneas `POSTGRES_POOL_SIZE`, `REDIS_*` y `REPLAY_*`, incluida `REPLAY_APPEND_BATCH`; uno copiado antes de la fase 5 necesita `LOG_LEVEL` y `READINESS_TIMEOUT_S`, y uno copiado antes de la fase 6 las líneas `ASSISTANT_*` y `ANTHROPIC_API_KEY`.
+Abre http://localhost:8080; la pantalla del replay lista las sesiones cargadas con `make transform` (más abajo), y la pestaña Simulator las carreras calibradas con `make calibrate`. `make down` detiene el stack. `make up` también lleva el esquema de PostgreSQL a la última migración; `make migrate` hace solo eso. Un `.env` copiado antes de la fase 2 necesita las líneas nuevas `POSTGRES_CONNECT_TIMEOUT_S` y `TRANSFORM_*` de `.env.example`, y uno copiado antes de la fase 3 las líneas `POSTGRES_POOL_SIZE`, `REDIS_*` y `REPLAY_*`, incluida `REPLAY_APPEND_BATCH`; uno copiado antes de la fase 5 necesita `LOG_LEVEL` y `READINESS_TIMEOUT_S`, y uno copiado antes de la fase 6 las líneas `ASSISTANT_*` y `FIA_*` y `ANTHROPIC_API_KEY`.
 
 Con el stack levantado, ingiere datos crudos:
 
@@ -64,9 +66,10 @@ Con el stack levantado, ingiere datos crudos:
 make ingest YEAR=2026              # sesiones de carrera y clasificación asentadas, unos 20 minutos por temporada completa
 make ingest-telemetry              # car_data y location del último Gran Premio asentado
 make ingest-telemetry SESSION=9472 # o de otra sesión (carrera de Baréin 2024); cualquiera reemplaza la telemetría guardada
+make ingest-rules YEAR=2024        # las ediciones del Reglamento Deportivo de la FIA de una temporada en el manifiesto, 2024 a 2026
 ```
 
-Si una ejecución falla, termina con código 1 y una línea que dice qué petición falló. Vuelve a lanzar el mismo comando: lo ya guardado se salta y la ejecución sigue desde ahí.
+Si una ejecución falla, termina con código 1 y una línea que dice qué petición falló. Vuelve a lanzar el mismo comando: lo ya guardado se salta y la ejecución sigue desde ahí. Una edición cuya descarga no coincide con el SHA-256 del manifiesto hace fallar la ejecución, diciendo cuál, y no se guarda.
 
 Carga una temporada ingerida en el modelo limpio de PostgreSQL:
 

@@ -3,21 +3,28 @@ import asyncio
 import sys
 from collections.abc import Awaitable, Callable, Coroutine, Sequence
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 from f1_strategy.adapters.clean_store import (
     PostgresCalibrationStore,
     PostgresCleanStore,
     connection_pool,
 )
-from f1_strategy.adapters.openf1 import (
-    HttpTransport,
-    OpenF1Client,
-    OpenF1Error,
-    OpenF1Http,
-    openf1_http,
-)
+from f1_strategy.adapters.fia import FiaClient, FiaError
+from f1_strategy.adapters.http_client import HttpClient, HttpTransport, http_client
+from f1_strategy.adapters.openf1 import OpenF1Client, OpenF1Error
 from f1_strategy.adapters.rate_limit import RateLimit, SlidingWindowRateLimiter
-from f1_strategy.adapters.raw_store import MongoClient, MongoRawStore, mongo_client
+from f1_strategy.adapters.raw_store import (
+    MongoClient,
+    MongoRawStore,
+    MongoRuleEditionStore,
+    mongo_client,
+)
+from f1_strategy.adapters.rules_manifest import (
+    RULES_MANIFEST,
+    RulesManifestError,
+    load_rules_manifest,
+)
 from f1_strategy.adapters.settings import Settings
 from f1_strategy.application.calibration import (
     CalibrateSeason,
@@ -34,6 +41,12 @@ from f1_strategy.application.ingestion import (
     RawStore,
     SessionNotFoundError,
     SessionNotSettledError,
+)
+from f1_strategy.application.rules_ingestion import (
+    EditionHashMismatchError,
+    IngestRules,
+    NoEditionsError,
+    RulesIngestionReport,
 )
 from f1_strategy.application.transform import (
     Outcome,
@@ -57,6 +70,10 @@ EXPECTED_FAILURES = (
     SeasonNotIngestedError,
     SeasonNotTransformedError,
     CleanDataError,
+    FiaError,
+    RulesManifestError,
+    NoEditionsError,
+    EditionHashMismatchError,
 )
 
 type Clock = Callable[[], datetime]
@@ -116,6 +133,14 @@ def _parser() -> argparse.ArgumentParser:
     )
     calibrate.add_argument("--year", type=int, required=True)
     calibrate.set_defaults(command=_calibrate, failure="calibration")
+    rules = commands.add_parser(
+        "rules", help="download the editions of a season's regulations listed in the manifest"
+    )
+    rules.add_argument("--year", type=int, required=True)
+    rules.add_argument(
+        "--manifest", type=Path, default=RULES_MANIFEST, help="default: the committed manifest"
+    )
+    rules.set_defaults(command=_ingest_rules, failure="rules ingestion")
     return parser
 
 
@@ -139,7 +164,7 @@ async def _ingest(
 ) -> int:
     async with (
         _mongo(settings) as mongo,
-        openf1_http(str(settings.openf1_base_url), settings.openf1_timeout_s, transport) as http,
+        http_client(settings.openf1_timeout_s, transport, str(settings.openf1_base_url)) as http,
     ):
         source = _source(http, settings, clock)
         store = MongoRawStore(mongo, settings.mongo_database)
@@ -199,6 +224,23 @@ async def _calibrate(
     return 1 if report.failures else 0
 
 
+async def _ingest_rules(
+    args: argparse.Namespace,
+    settings: Settings,
+    transport: HttpTransport | None,
+    clock: Clock,
+) -> int:
+    manifest = await asyncio.to_thread(load_rules_manifest, args.manifest)
+    async with _mongo(settings) as mongo, http_client(settings.fia_timeout_s, transport) as http:
+        source = FiaClient(
+            http, RetryPolicy(settings.fia_max_attempts, settings.fia_backoff_base_s)
+        )
+        store = MongoRuleEditionStore(mongo, settings.mongo_database)
+        report = await IngestRules(source, store, manifest)(args.year, clock())
+    print(_rules_summary(args.year, report))
+    return 0
+
+
 def _mongo(settings: Settings) -> MongoClient:
     return mongo_client(settings.mongo_uri.get_secret_value())
 
@@ -239,7 +281,7 @@ async def _ingest_telemetry(
     return await IngestSessionTelemetry(*adapters)(args.session_key, now)
 
 
-def _source(http: OpenF1Http, settings: Settings, clock: Clock) -> OpenF1Client:
+def _source(http: HttpClient, settings: Settings, clock: Clock) -> OpenF1Client:
     limiter = SlidingWindowRateLimiter(
         [
             RateLimit(settings.openf1_requests_per_second, SECOND_S),
@@ -262,6 +304,13 @@ def _transform_summary(report: TransformReport) -> str:
 def _calibration_summary(report: CalibrationReport) -> str:
     counts = ", ".join(f"{report.count(outcome)} {outcome}" for outcome in CalibrationOutcome)
     return f"calibrated {len(report.outcomes)} races: {counts}"
+
+
+def _rules_summary(year: int, report: RulesIngestionReport) -> str:
+    return (
+        f"ingested {report.editions} editions of the {year} regulations: "
+        f"{report.fetched} fetched, {report.already_stored} already stored"
+    )
 
 
 def _summary(report: IngestionReport) -> str:

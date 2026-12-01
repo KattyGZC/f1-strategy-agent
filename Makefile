@@ -5,7 +5,7 @@ UNEXPLAINED_SUPPRESSION := (\# noqa(: [A-Z0-9, ]+)?|\# type: ignore(\[[^]]*\])?|
 CLI := $(COMPOSE) run --build --rm backend python -m f1_strategy.adapters.cli
 MIGRATE := $(COMPOSE) run --build --rm backend python -m f1_strategy.adapters.migrate
 
-.PHONY: install check fast-check backend-static backend-check frontend-static frontend-check mutation edge-check openapi openapi-check format up down logs migrate ingest ingest-telemetry transform calibrate
+.PHONY: install check fast-check backend-static backend-check frontend-static frontend-check mutation edge-check openapi openapi-check format up down logs migrate ingest ingest-telemetry ingest-rules transform calibrate
 
 install:
 	cd backend && uv sync --locked
@@ -77,6 +77,10 @@ ingest:
 
 ingest-telemetry:
 	$(CLI) telemetry $(if $(SESSION),--session-key $(SESSION))
+
+ingest-rules:
+	$(if $(YEAR),,$(error YEAR is required, e.g. make ingest-rules YEAR=2024))
+	$(CLI) rules --year $(YEAR)
 
 transform:
 	$(if $(YEAR),,$(error YEAR is required, e.g. make transform YEAR=2024))

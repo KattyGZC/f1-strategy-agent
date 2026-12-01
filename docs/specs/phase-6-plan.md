@@ -93,10 +93,10 @@ Verification: `make check`. Files: the tools module, its test, the panel. Size M
 
 #### T7. The manifest and `make ingest-rules`
 
-- [ ] Before the code: extract the text of one 2024 and one 2026 edition with `pypdf` locally, not committed, and confirm the two numbering formats of ADR 0024.
-- [ ] `adapters/rules_manifest.json`: every edition in force at a race of the clean model, with URL, date, issue, revision and SHA-256, written by hand from the FIA's listing.
-- [ ] `make ingest-rules YEAR=...` downloads what the raw store lacks, checks the hash (a mismatch fails the run and names the edition) and stores the bytes, one document per edition.
-- [ ] Tests: the manifest's schema, a resumed run, a hash that differs.
+- [x] Before the code: extract the text of one 2024 and one 2026 edition with `pypdf` locally, not committed, and confirm the two numbering formats of ADR 0024.
+- [x] `adapters/rules_manifest.json`: every edition in force at a race of the clean model, with URL, date, issue, revision and SHA-256, written by hand from the FIA's listing.
+- [x] `make ingest-rules YEAR=...` downloads what the raw store lacks, checks the hash (a mismatch fails the run and names the edition) and stores the bytes, one document per edition.
+- [x] Tests: the manifest's schema, a resumed run, a hash that differs.
 
 Verification: `make check`, then `make ingest-rules YEAR=2024` on the local stack. Files: the manifest, `raw_store.py`, `cli.py`, an application module, tests, `Makefile`. Size M. Depends on nothing.
 

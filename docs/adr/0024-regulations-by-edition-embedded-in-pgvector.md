@@ -39,11 +39,12 @@ Option 3. Every edition in force at a race of the clean model is listed in a com
 - `backend/src/f1_strategy/adapters/rules_manifest.json` (committed) lists per edition: the season, the document (`sporting`, or `sporting_section_b` from 2026), the issue, its revision (1 unless the FIA published more than one), its publication date, the PDF's URL on fia.com and its SHA-256.
 - The URLs are written by hand from the FIA's listing, since the file names follow no pattern.
 - Adding an edition is a manifest change.
+- **The date is the issue's own** (added 2026-11-30, phase 6 plan T7). "Publication date" above is the date printed on the document and in its title on the listing ("31 July 2024 ... Issue 7"), stored as `issue_date`. The listing's "Published on" sometimes trails it: 2026's Iss 06 is dated 2026-04-28 and was published on 07.05.26. The listing also links the "2026 Formula 1 Sporting Regulations PU", issues 1 to 7, which hold the power unit's sporting rules only; they are left out with Section A. Each `issue_date` and SHA-256 was checked against the PDF downloaded on 2026-11-30.
 - **The edition in force at a race** is chosen among the editions of the race's own season only: the one with the latest publication date on or before the race's `date_start`, ties broken by issue and then revision (2024's Issue 6 has a V1 and a V2). The season matters because the next season's first issue is published during this one: 2025's Issue 1 on 2024-07-31, 2026's Iss 01 on 2024-10-17. A race before its season's first issue has no edition, and `search_rules` answers so.
 - 2026's Section A (General Provisions) is left out of V1.
 
 **Ingestion.**
-- `make ingest-rules YEAR=...` downloads each edition of the season that the raw store lacks, with the existing HTTP client, bounded and retried like the OpenF1 adapter.
+- `make ingest-rules YEAR=...` downloads each edition of the season that the raw store lacks, with the existing HTTP client, bounded and retried like the OpenF1 adapter. That client's owner is `adapters/http_client.py` (added 2026-11-30, T7), which both adapters ask for a client and a retried GET, so httpx2 keeps one importer.
 - It checks the hash and stores the bytes as received in MongoDB, one document per edition, keyed by edition. A hash that differs fails the run and names the edition.
 - Nothing is downloaded at request time.
 
