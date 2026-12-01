@@ -34,6 +34,7 @@ Entries are written with the `devlog` skill (`.claude/skills/devlog/`) at the en
 | 2026-11-30 | [01. Phase 6: the recorded answer closes T4](2026-11-30-01-phase-6-recorded-answer.md) |
 | 2026-11-30 | [02. Phase 6: the Assistant tab](2026-11-30-02-phase-6-assistant-tab.md) |
 | 2026-11-30 | [03. Phase 6: lap times, race control, weather and what-if simulations](2026-11-30-03-phase-6-what-if-tools.md) |
+| 2026-11-30 | [04. Phase 6: the regulations' manifest and make ingest-rules](2026-11-30-04-phase-6-rules-manifest.md) |
 
 ## Template
 
