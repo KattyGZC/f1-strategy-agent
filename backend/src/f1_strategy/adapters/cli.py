@@ -9,13 +9,8 @@ from f1_strategy.adapters.clean_store import (
     PostgresCleanStore,
     connection_pool,
 )
-from f1_strategy.adapters.openf1 import (
-    HttpTransport,
-    OpenF1Client,
-    OpenF1Error,
-    OpenF1Http,
-    openf1_http,
-)
+from f1_strategy.adapters.http_client import HttpClient, HttpTransport, http_client
+from f1_strategy.adapters.openf1 import OpenF1Client, OpenF1Error
 from f1_strategy.adapters.rate_limit import RateLimit, SlidingWindowRateLimiter
 from f1_strategy.adapters.raw_store import MongoClient, MongoRawStore, mongo_client
 from f1_strategy.adapters.settings import Settings
@@ -139,7 +134,7 @@ async def _ingest(
 ) -> int:
     async with (
         _mongo(settings) as mongo,
-        openf1_http(str(settings.openf1_base_url), settings.openf1_timeout_s, transport) as http,
+        http_client(settings.openf1_timeout_s, transport, str(settings.openf1_base_url)) as http,
     ):
         source = _source(http, settings, clock)
         store = MongoRawStore(mongo, settings.mongo_database)
@@ -239,7 +234,7 @@ async def _ingest_telemetry(
     return await IngestSessionTelemetry(*adapters)(args.session_key, now)
 
 
-def _source(http: OpenF1Http, settings: Settings, clock: Clock) -> OpenF1Client:
+def _source(http: HttpClient, settings: Settings, clock: Clock) -> OpenF1Client:
     limiter = SlidingWindowRateLimiter(
         [
             RateLimit(settings.openf1_requests_per_second, SECOND_S),

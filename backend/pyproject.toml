@@ -106,7 +106,7 @@ ignore_imports = [
     "f1_strategy.adapters.migrate -> alembic",
     "f1_strategy.adapters.migrations.** -> alembic",
     "f1_strategy.adapters.http.** -> fastapi",
-    "f1_strategy.adapters.openf1 -> httpx2",
+    "f1_strategy.adapters.http_client -> httpx2",
     "f1_strategy.adapters.language_model -> anthropic",
     "f1_strategy.adapters.clean_store -> psycopg",
     "f1_strategy.adapters.clean_store -> psycopg_pool",

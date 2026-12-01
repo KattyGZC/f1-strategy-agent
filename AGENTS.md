@@ -88,7 +88,7 @@ Layers, from the inside out. An inner layer never imports an outer one.
 
 - **Domain.** Pure Python: entities, value objects, the simulation and degradation model. No I/O, no clock, no randomness unless a seeded generator is passed in. No SQLAlchemy, Pydantic settings, HTTP or LLM SDK.
 - **Application.** Use cases and ports (protocols). A use case receives its adapters; it does not build them.
-- **Adapters.** OpenF1, the document store, PostgreSQL, pgvector, the queue, the LLM, HTTP routes, WebSocket/SSE. Each external SDK is imported by exactly one adapter module, its owner; another adapter asks the owner for a client (`mongo_client`, `openf1_http`). Pydantic validates at every adapter boundary and is the one exception. import-linter enforces both (ADR 0010).
+- **Adapters.** OpenF1, the document store, PostgreSQL, pgvector, the queue, the LLM, HTTP routes, WebSocket/SSE. Each external SDK is imported by exactly one adapter module, its owner; another adapter asks the owner for a client (`mongo_client`, `http_client`). Pydantic validates at every adapter boundary and is the one exception. import-linter enforces both (ADR 0010).
 - **Frontend.** Renders what the API returns. It does not compute lap times, degradation or strategy outcomes.
 
 Owners:
