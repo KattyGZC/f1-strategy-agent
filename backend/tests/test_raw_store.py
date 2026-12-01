@@ -1,5 +1,6 @@
 from collections.abc import AsyncIterator
-from datetime import UTC, datetime
+from dataclasses import replace
+from datetime import UTC, date, datetime
 from uuid import uuid4
 
 import pytest
@@ -8,8 +9,10 @@ from pymongo import AsyncMongoClient
 from f1_strategy.adapters.raw_store import (
     COLLECTION,
     ENDPOINT_SESSION_INDEX,
+    RULE_EDITIONS_COLLECTION,
     MongoDocument,
     MongoRawStore,
+    MongoRuleEditionStore,
 )
 from f1_strategy.domain.openf1 import (
     Endpoint,
@@ -19,6 +22,7 @@ from f1_strategy.domain.openf1 import (
     RawResponse,
     meetings_request,
 )
+from f1_strategy.domain.rules import RuleEdition, RulesDocument
 
 FETCHED_AT = datetime(2026, 10, 26, 12, tzinfo=UTC)
 LAPS = RawRequest.of(Endpoint.LAPS, {Param.SESSION_KEY: 9472})
@@ -191,3 +195,61 @@ async def test_fetched_at_refuses_a_naive_stamp(mongo_uri: str, database: str) -
 
         with pytest.raises(TypeError, match="fetched_at of laps"):
             await store.fetched_at([LAPS])
+
+
+RULES_PDF = b"%PDF-1.7 \x00\xff synthetic"
+RULE_EDITION = RuleEdition(
+    season=2024,
+    document=RulesDocument.SPORTING,
+    issue=6,
+    revision=2,
+    issue_date=date(2024, 4, 30),
+    url="https://www.fia.com/sites/default/files/issue_6_v2.pdf",
+    sha256="c" * 64,
+)
+
+
+@pytest.mark.anyio
+async def test_an_edition_is_stored_with_its_bytes_as_received_and_its_provenance(
+    mongo: AsyncMongoClient[MongoDocument], database: str
+) -> None:
+    store = MongoRuleEditionStore(mongo, database)
+
+    await store.put(RULE_EDITION, RULES_PDF, FETCHED_AT)
+
+    assert await store.contains(RULE_EDITION)
+    assert await mongo[database][RULE_EDITIONS_COLLECTION].find_one({}) == {
+        "_id": "2024:sporting:6:2",
+        "season": 2024,
+        "document": "sporting",
+        "issue": 6,
+        "revision": 2,
+        "issue_date": "2024-04-30",
+        "url": "https://www.fia.com/sites/default/files/issue_6_v2.pdf",
+        "sha256": "c" * 64,
+        "content": RULES_PDF,
+        "fetched_at": FETCHED_AT,
+    }
+
+
+@pytest.mark.anyio
+async def test_an_edition_not_stored_is_not_contained(
+    mongo: AsyncMongoClient[MongoDocument], database: str
+) -> None:
+    store = MongoRuleEditionStore(mongo, database)
+    await store.put(RULE_EDITION, RULES_PDF, FETCHED_AT)
+
+    assert not await store.contains(replace(RULE_EDITION, revision=1))
+
+
+@pytest.mark.anyio
+async def test_an_edition_stored_twice_keeps_the_first_bytes(
+    mongo: AsyncMongoClient[MongoDocument], database: str
+) -> None:
+    store = MongoRuleEditionStore(mongo, database)
+
+    await store.put(RULE_EDITION, RULES_PDF, FETCHED_AT)
+    await store.put(RULE_EDITION, b"other", FETCHED_AT)
+
+    documents = await mongo[database][RULE_EDITIONS_COLLECTION].find({}, {"content": 1}).to_list()
+    assert documents == [{"_id": "2024:sporting:6:2", "content": RULES_PDF}]

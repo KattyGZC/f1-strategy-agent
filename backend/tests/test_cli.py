@@ -1,4 +1,7 @@
+import hashlib
+import json
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from urllib.parse import unquote
 from uuid import uuid4
 
@@ -9,7 +12,7 @@ from pymongo import MongoClient
 
 from f1_strategy.adapters.cli import main
 from f1_strategy.adapters.migrate import upgrade
-from f1_strategy.adapters.raw_store import COLLECTION
+from f1_strategy.adapters.raw_store import COLLECTION, RULE_EDITIONS_COLLECTION
 from f1_strategy.domain.openf1 import (
     Endpoint,
     JsonObject,
@@ -33,6 +36,9 @@ SETTINGS = {
     "OPENF1_MAX_ATTEMPTS": "1",
     "OPENF1_BACKOFF_BASE_S": "0.01",
     "OPENF1_TIMEOUT_S": "5",
+    "FIA_MAX_ATTEMPTS": "1",
+    "FIA_BACKOFF_BASE_S": "0.01",
+    "FIA_TIMEOUT_S": "5",
     "SESSION_SETTLE_H": "6",
     "TELEMETRY_WINDOW_MIN": "30",
     "TRANSFORM_MAX_CONCURRENCY": "2",
@@ -314,4 +320,103 @@ def test_calibrate_exits_1_naming_each_failed_race(
     )
     assert output.err == (
         "race 9472 failed: race_control seq 0: safety car message 'SAFETY CAR STAYING OUT'\n"
+    )
+
+
+RULES_PDFS = {
+    "https://www.fia.com/sites/default/files/2024_issue_1.pdf": b"%PDF issue 1",
+    "https://www.fia.com/sites/default/files/2024_issue_2.pdf": b"%PDF issue 2",
+}
+
+
+def fia(request: httpx2.Request) -> httpx2.Response:
+    content = RULES_PDFS.get(str(request.url))
+    if content is None:
+        return httpx2.Response(404, text="Page not found")
+    return httpx2.Response(200, content=content)
+
+
+def rules_manifest(tmp_path: Path, pdfs: dict[str, bytes]) -> str:
+    entries = [
+        {
+            "season": 2024,
+            "document": "sporting",
+            "issue": issue,
+            "revision": 1,
+            "issue_date": f"2023-10-0{issue}",
+            "url": url,
+            "sha256": hashlib.sha256(content).hexdigest(),
+        }
+        for issue, (url, content) in enumerate(pdfs.items(), start=1)
+    ]
+    path = tmp_path / "manifest.json"
+    path.write_text(json.dumps(entries), encoding="utf-8")
+    return str(path)
+
+
+def run_rules(argv: list[str]) -> int:
+    return main(argv, transport=httpx2.MockTransport(fia), clock=lambda: SEASON_2024_SETTLED)
+
+
+def test_rules_stores_each_edition_of_the_season_then_resumes_with_nothing_to_fetch(
+    mongo_uri: str, database: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    argv = ["rules", "--year", "2024", "--manifest", rules_manifest(tmp_path, RULES_PDFS)]
+
+    exit_codes = [run_rules(argv), run_rules(argv)]
+
+    assert exit_codes == [0, 0]
+    assert capsys.readouterr().out.splitlines() == [
+        "ingested 2 editions of the 2024 regulations: 2 fetched, 0 already stored",
+        "ingested 2 editions of the 2024 regulations: 0 fetched, 2 already stored",
+    ]
+    with MongoClient[dict[str, object]](mongo_uri) as client:
+        stored = client[database][RULE_EDITIONS_COLLECTION].find({}, {"content": 1})
+        assert {str(document["_id"]): document["content"] for document in stored} == {
+            "2024:sporting:1:1": b"%PDF issue 1",
+            "2024:sporting:2:1": b"%PDF issue 2",
+        }
+
+
+@pytest.mark.usefixtures("database")
+def test_rules_exits_1_naming_an_edition_whose_hash_differs(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    url = "https://www.fia.com/sites/default/files/2024_issue_1.pdf"
+    manifest = rules_manifest(tmp_path, {url: b"%PDF as listed"})
+
+    exit_code = run_rules(["rules", "--year", "2024", "--manifest", manifest])
+
+    expected_sha256 = hashlib.sha256(b"%PDF as listed").hexdigest()
+    assert exit_code == 1
+    assert capsys.readouterr().err == (
+        f"rules ingestion failed: edition 2024:sporting:1:1 downloaded from {url} "
+        f"does not match the manifest's sha256 {expected_sha256}\n"
+    )
+
+
+@pytest.mark.usefixtures("database")
+def test_rules_exits_1_when_the_fia_does_not_serve_an_edition(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    url = "https://www.fia.com/sites/default/files/moved.pdf"
+    manifest = rules_manifest(tmp_path, {url: b"%PDF"})
+
+    exit_code = run_rules(["rules", "--year", "2024", "--manifest", manifest])
+
+    assert exit_code == 1
+    assert capsys.readouterr().err == (
+        f"rules ingestion failed: GET {url} for edition 2024:sporting:1:1 -> 404 Page not found\n"
+    )
+
+
+@pytest.mark.usefixtures("database")
+def test_rules_of_a_season_the_committed_manifest_does_not_list_exits_1(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    exit_code = run_rules(["rules", "--year", "2023"])
+
+    assert exit_code == 1
+    assert capsys.readouterr().err == (
+        "rules ingestion failed: the rules manifest lists no edition of 2023\n"
     )

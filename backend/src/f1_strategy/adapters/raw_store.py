@@ -7,8 +7,10 @@ from pymongo.asynchronous.collection import AsyncCollection
 from pymongo.errors import DuplicateKeyError
 
 from f1_strategy.domain.openf1 import TELEMETRY_ENDPOINTS, JsonObject, RawRequest, RawResponse
+from f1_strategy.domain.rules import RuleEdition
 
 COLLECTION = "openf1_responses"
+RULE_EDITIONS_COLLECTION = "rule_editions"
 ENDPOINT_SESSION_INDEX = "endpoint_session_key"
 
 type MongoDocument = dict[str, object]
@@ -73,3 +75,28 @@ class MongoRawStore:
             }
         )
         return result.deleted_count
+
+
+class MongoRuleEditionStore:
+    def __init__(self, client: MongoClient, database: str) -> None:
+        self._editions: AsyncCollection[MongoDocument] = client[database][RULE_EDITIONS_COLLECTION]
+
+    async def contains(self, edition: RuleEdition) -> bool:
+        return await self._editions.count_documents({"_id": edition.key}, limit=1) == 1
+
+    async def put(self, edition: RuleEdition, content: bytes, fetched_at: datetime) -> None:
+        with suppress(DuplicateKeyError):
+            await self._editions.insert_one(
+                {
+                    "_id": edition.key,
+                    "season": edition.season,
+                    "document": str(edition.document),
+                    "issue": edition.issue,
+                    "revision": edition.revision,
+                    "issue_date": edition.issue_date.isoformat(),
+                    "url": edition.url,
+                    "sha256": edition.sha256,
+                    "content": content,
+                    "fetched_at": fetched_at,
+                }
+            )
