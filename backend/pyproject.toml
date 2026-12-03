@@ -12,6 +12,7 @@ dependencies = [
     "psycopg[binary,pool]>=3.3.6",
     "pydantic-settings>=2.16.1",
     "pymongo>=4.15",
+    "pypdf>=7.1.1",
     "redis>=8.1.0",
     "uvicorn[standard]>=0.54.0",
 ]
@@ -90,7 +91,7 @@ type = "forbidden"
 source_modules = ["f1_strategy.domain", "f1_strategy.application"]
 forbidden_modules = [
     "alembic", "anthropic", "fastapi", "httpx2", "psycopg", "psycopg_pool", "pydantic",
-    "pydantic_settings", "pymongo", "redis", "uvicorn",
+    "pydantic_settings", "pymongo", "pypdf", "redis", "uvicorn",
 ]
 
 [[tool.importlinter.contracts]]
@@ -99,7 +100,7 @@ type = "forbidden"
 source_modules = ["f1_strategy"]
 forbidden_modules = [
     "alembic", "anthropic", "fastapi", "httpx2", "psycopg", "psycopg_pool", "pydantic_settings",
-    "pymongo", "redis",
+    "pymongo", "pypdf", "redis",
 ]
 allow_indirect_imports = true
 ignore_imports = [
@@ -112,6 +113,7 @@ ignore_imports = [
     "f1_strategy.adapters.clean_store -> psycopg_pool",
     "f1_strategy.adapters.settings -> pydantic_settings",
     "f1_strategy.adapters.raw_store -> pymongo",
+    "f1_strategy.adapters.pdf_text -> pypdf",
     "f1_strategy.adapters.replay_store -> redis",
 ]
 
