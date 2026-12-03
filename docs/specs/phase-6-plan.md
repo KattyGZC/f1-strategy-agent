@@ -102,9 +102,9 @@ Verification: `make check`, then `make ingest-rules YEAR=2024` on the local stac
 
 #### T8. Splitting an edition into articles
 
-- [ ] `domain/rules.py`: one parser per numbering format, one chunk per numbered sub-article with its number, title, page and text; a long article split at its points.
-- [ ] `pypdf` added (approved in ADR 0024) and used by the CLI only.
-- [ ] Tests on synthetic text in both formats; hypothesis properties: no text lost, numbers in order.
+- [x] `domain/rules.py`: one parser per numbering format, one chunk per numbered sub-article with its number, title, page and text; a long article split at its points.
+- [x] `pypdf` added (approved in ADR 0024) and used by the CLI only. Its owner is `adapters/pdf_text.py`; T9's `make embed` is the CLI that calls it.
+- [x] Tests on synthetic text in both formats; hypothesis properties: no text lost, numbers in order.
 
 Verification: `make check`, `make mutation`. Files: `domain/rules.py`, its test, the CLI's extraction, `pyproject.toml`, `uv.lock`. Size M. Depends on T7.
 

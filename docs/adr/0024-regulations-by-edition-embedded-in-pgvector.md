@@ -53,6 +53,13 @@ Option 3. Every edition in force at a race of the clean model is listed in a com
 - An article longer than the embedding's useful size is split at its points (`a)`, `a.`), keeping its number.
 - Text is extracted with `pypdf` in the CLI only.
 - The tests use synthetic text in both formats, never the FIA's text, which is not ours to commit. Hypothesis properties check that splitting loses no text and keeps the numbers in order.
+- **How the numbering is read** (added 2026-12-02, phase 6 plan T8). Checked on the manifest's 22 editions, extracted with `pypdf` 7.2.0:
+  - Every page opens with a header whose last line ends in "Issue N", within its first 8 lines, in both formats; the header is dropped through that line.
+  - The article headings (`55) SAFETY CAR`, `ARTICLE B5: ...`) anchor the reading, and 2026's sections (`B5.13 Safety Car (SC)`) title their rules. A number opens a rule only when it moves forward in its article and the text after it reads like a heading: a capital, a digit, a quote, a parenthesis or a point such as `a) It`. Line wraps put references at the start of a line too ("10.1 which", "40.6, the following", "B5.9 will be followed").
+  - Text between a heading and its first numbered rule is a chunk with the heading's number. 2026's B5.12 (VSC) and B5.13 (Safety Car) say there when they are used.
+  - A rule longer than 3000 characters (`RULE_CHUNK_MAX_CHARS`) is split at its points into parts that keep its number, so a chunk is keyed by edition, number and part. A point longer than that stays whole. A rule's p90 is 1300 to 1900 characters; 9 to 13 rules of an edition in force are split, the longest being 2024's 30.5 on tyres (10,700).
+  - The appendices are left out: their text is not numbered, and 2024's Appendix 9 and 2026's Appendix B5 hold the rules of later seasons. 2026's definitions (Appendix B1) are left out with them.
+  - Known limits. The struck-through text of the FIA's change marks is extracted with the rest: 2024 Issue 7's 55.11 repeats the text of 55.12. Editions never in force at a race print numbers the reading cannot follow: 2024 Issues 1 to 3 print `40 PRE-SPRINT` without its parenthesis, so articles 40 on are read into 39.8, and Issue 3 prints old and new numbers together (`5.54`); 2026 Iss 01 to 04 number B3.3's rules as B3.4's. The editions in force at a race (the first races were on 2024-03-02, 2025-03-16 and 2026-03-08, per OpenF1) are 2024 Issues 5 to 7, 2025 Issues 4 and 5 and 2026 Iss 05 to 09, and each reads with every article in order.
 
 **Storage and search.**
 - One migration adds `rule_edition` and `rule_chunk`:
