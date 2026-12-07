@@ -1,7 +1,7 @@
 import hashlib
 import itertools
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 
 import pytest
@@ -297,6 +297,21 @@ def test_an_issue_line_past_the_length_of_a_page_header_does_not_end_one() -> No
 
     with pytest.raises(RulesFormatError, match=r"^page 1 of edition 2026:sporting_section_b:9:1 "):
         split_edition(SECTION_B, [page])
+
+
+def test_a_chunk_is_embedded_with_its_title_over_its_text() -> None:
+    rule = chunk("55.3", "SAFETY CAR", 41, "55.3 The safety car will be used.")
+
+    assert rule.embedding_input == "SAFETY CAR\n55.3 The safety car will be used."
+    assert rule.content_hash == hashlib.sha256(rule.embedding_input.encode()).hexdigest()
+
+
+def test_the_content_hash_follows_what_is_embedded_and_nothing_else() -> None:
+    rule = chunk("55.3", "SAFETY CAR", 41, "55.3 The safety car will be used.")
+
+    assert replace(rule, page=42, part=2, number="55.4").content_hash == rule.content_hash
+    assert replace(rule, title="VIRTUAL SAFETY CAR").content_hash != rule.content_hash
+    assert replace(rule, text="55.3 The safety car may be used.").content_hash != rule.content_hash
 
 
 def test_an_edition_without_articles_names_the_edition() -> None:
