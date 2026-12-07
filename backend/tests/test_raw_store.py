@@ -253,3 +253,26 @@ async def test_an_edition_stored_twice_keeps_the_first_bytes(
 
     documents = await mongo[database][RULE_EDITIONS_COLLECTION].find({}, {"content": 1}).to_list()
     assert documents == [{"_id": "2024:sporting:6:2", "content": RULES_PDF}]
+
+
+@pytest.mark.anyio
+async def test_the_content_of_an_edition_is_its_bytes_as_received(
+    mongo: AsyncMongoClient[MongoDocument], database: str
+) -> None:
+    store = MongoRuleEditionStore(mongo, database)
+    await store.put(RULE_EDITION, RULES_PDF, FETCHED_AT)
+
+    assert await store.content(RULE_EDITION) == RULES_PDF
+    assert await store.content(replace(RULE_EDITION, revision=1)) is None
+
+
+@pytest.mark.anyio
+async def test_content_that_is_not_bytes_fails_loud(
+    mongo: AsyncMongoClient[MongoDocument], database: str
+) -> None:
+    await mongo[database][RULE_EDITIONS_COLLECTION].insert_one(
+        {"_id": RULE_EDITION.key, "content": "text"}
+    )
+
+    with pytest.raises(TypeError, match=r"^stored content of edition 2024:sporting:6:2 is not"):
+        await MongoRuleEditionStore(mongo, database).content(RULE_EDITION)
