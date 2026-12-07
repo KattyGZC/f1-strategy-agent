@@ -84,6 +84,15 @@ class MongoRuleEditionStore:
     async def contains(self, edition: RuleEdition) -> bool:
         return await self._editions.count_documents({"_id": edition.key}, limit=1) == 1
 
+    async def content(self, edition: RuleEdition) -> bytes | None:
+        document = await self._editions.find_one({"_id": edition.key}, {"content": 1})
+        if document is None:
+            return None
+        content = document["content"]
+        if not isinstance(content, bytes):
+            raise TypeError(f"stored content of edition {edition.key} is not bytes")
+        return content
+
     async def put(self, edition: RuleEdition, content: bytes, fetched_at: datetime) -> None:
         with suppress(DuplicateKeyError):
             await self._editions.insert_one(

@@ -33,6 +33,7 @@ class RuleEdition:
         return hashlib.sha256(content).hexdigest() != self.sha256
 
 
+CHUNKER_VERSION = "1"
 RULE_CHUNK_MAX_CHARS = 3000
 PAGE_HEADER_MAX_LINES = 8
 
@@ -57,6 +58,16 @@ class RuleChunk:
     title: str
     page: int
     text: str
+
+    @property
+    def embedding_input(self) -> str:
+        """The article's title gives a rule's text its subject: "55.3 The car will be used"
+        is about the safety car only under "SAFETY CAR"."""
+        return f"{self.title}\n{self.text}"
+
+    @property
+    def content_hash(self) -> str:
+        return hashlib.sha256(self.embedding_input.encode()).hexdigest()
 
 
 @dataclass(frozen=True)

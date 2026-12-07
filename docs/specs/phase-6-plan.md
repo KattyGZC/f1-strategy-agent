@@ -103,26 +103,28 @@ Verification: `make check`, then `make ingest-rules YEAR=2024` on the local stac
 #### T8. Splitting an edition into articles
 
 - [x] `domain/rules.py`: one parser per numbering format, one chunk per numbered sub-article with its number, title, page and text; a long article split at its points.
-- [x] `pypdf` added (approved in ADR 0024) and used by the CLI only. Its owner is `adapters/pdf_text.py`; T9's `make embed` is the CLI that calls it.
+- [x] `pypdf` added (approved in ADR 0024) and used by the CLI only. Its owner is `adapters/pdf_text.py`; T10's `make embed` is the CLI that calls it.
 - [x] Tests on synthetic text in both formats; hypothesis properties: no text lost, numbers in order.
 
 Verification: `make check`, `make mutation`. Files: `domain/rules.py`, its test, the CLI's extraction, `pyproject.toml`, `uv.lock`. Size M. Depends on T7.
 
 #### T9. The rule store and `make embed`
 
-- [ ] **Ask first:** migration `r0006` with `rule_edition` and `rule_chunk`, `embedding vector(1024)` and an HNSW index with `vector_ip_ops`.
-- [ ] `adapters/rule_store.py` and an embedder port; `application/embedding.py` is the reconciling sweep (content hash, `EMBEDDING_MODEL`, `EMBEDDING_DIMENSION`, `CHUNKER_VERSION`).
-- [ ] Tests on pgvector in a container with a fake embedder: a rerun embeds nothing, a changed chunk only that one.
+- [x] **Ask first:** migration `r0006` with `rule_edition` and `rule_chunk`, `embedding vector(1024)` and an HNSW index with `vector_ip_ops`. Approved 2026-12-07, keyed by edition, number and part.
+- [x] `adapters/rule_store.py` and an embedder port; `application/embedding.py` is the reconciling sweep (content hash, `EMBEDDING_MODEL`, `EMBEDDING_DIMENSION`, `CHUNKER_VERSION`).
+- [x] Tests on pgvector in a container with a fake embedder: a rerun embeds nothing, a changed chunk only that one.
+- `make embed` and the `EMBEDDING_*` settings moved to T10: the CLI has no embedder to run until the Voyage adapter exists. `adapters/pdf_text.py` reads a stored edition's pages for it.
 
-Verification: `make check`. Files: the migration, the store, the use case, the CLI, tests. Size M. Depends on T8.
+Verification: `make check`, `make mutation`. Files: the migration, the store, the use case, the stored edition's pages, tests. Size M. Depends on T8.
 
 #### T10. The Voyage adapter
 
 - [ ] `adapters/embeddings.py` calls the embeddings endpoint with `httpx2`, checked against Voyage's API reference when written; `input_type` `document` and `query`, batch limits, its own rate limit, retries on 429 and 5xx only, a timeout.
 - [ ] Tests against recorded responses.
+- [ ] `make embed YEAR=...` in the CLI and the `Makefile`, with the settings `EMBEDDING_MODEL`, `EMBEDDING_DIMENSION` and the batch size, in `.env.example` and the READMEs (moved from T9).
 - [ ] **Ask first:** the first real `make embed YEAR=2024` spends cents.
 
-Verification: `make check`, then `make embed YEAR=2024` twice, the second embedding nothing. Files: the adapter, its test, settings. Size S. Depends on T9.
+Verification: `make check`, then `make embed YEAR=2024` twice, the second embedding nothing. Files: the adapter, its test, settings, the CLI, the `Makefile`, the READMEs. Size M. Depends on T9.
 
 #### T11. `search_rules`
 
