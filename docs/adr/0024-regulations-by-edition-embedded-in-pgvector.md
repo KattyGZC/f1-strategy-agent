@@ -63,10 +63,11 @@ Option 3. Every edition in force at a race of the clean model is listed in a com
 
 **Storage and search.**
 - One migration adds `rule_edition` and `rule_chunk`:
-  - `rule_chunk` is keyed by edition and article number, with title, page, text, a content hash and `embedding vector(1024)`.
+  - `rule_chunk` is keyed by edition, rule number and part, with title, page, text, a content hash, `embedding vector(1024)` and the model that embedded it. A chunk without an embedding waits for the next run. (Corrected 2026-12-07, phase 6 plan T9: T8 splits a long rule into parts that keep its number, so the number alone is not a key.)
+  - What is embedded, and hashed, is the chunk's title over its text: "55.3 The car will be used" is about the safety car only under "SAFETY CAR".
   - It has an HNSW index with `vector_ip_ops`, since the vectors are normalized and inner product ranks them as cosine does.
   - Changing the model or the dimension is a new migration and a re-embedding (ADR 0002).
-- `make embed YEAR=...` is a reconciling sweep, like transform and calibrate: a chunk is embedded again only when its content hash, `EMBEDDING_MODEL`, `EMBEDDING_DIMENSION` or `CHUNKER_VERSION` changes.
+- `make embed YEAR=...` is a reconciling sweep, like transform and calibrate: a chunk is embedded again only when its content hash, `EMBEDDING_MODEL`, `EMBEDDING_DIMENSION` or `CHUNKER_VERSION` changes. An edition is split again only when its manifest entry or `CHUNKER_VERSION` changed; a chunk whose content hash is unchanged keeps its vector through the new split. Vectors are saved per batch, guarded by the hash they were computed from, so a run that stops is resumed by the next, and a vector further than 1e-3 from length 1 is refused.
 - Chunks are sent with `input_type` `document` and questions with `query`, within the documented batch limits.
 - `search_rules` ranks the chunks of one edition by distance and keeps those whose score passes `RULES_MIN_SCORE`. That threshold is tuned on the golden questions. When none passes, the tool answers that no article matches, and the model says so (success criterion 6).
 
