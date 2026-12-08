@@ -25,7 +25,6 @@ from anthropic.types import (
 )
 
 from f1_strategy.adapters.assistant_suggestions import SUGGESTIONS
-from f1_strategy.adapters.observability import log_fields
 from f1_strategy.adapters.settings import ModelEffort
 from f1_strategy.application.assistant import (
     CitationDelta,
@@ -46,6 +45,7 @@ from f1_strategy.application.assistant import (
     TranscriptEntry,
     TurnEnd,
 )
+from f1_strategy.application.logs import log_fields
 from f1_strategy.domain.assistant import ToolName, source_id
 
 logger = logging.getLogger("f1_strategy.assistant")

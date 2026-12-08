@@ -28,7 +28,6 @@ from f1_strategy.adapters.http.services import (
     AssistantAvailable,
     api_services,
 )
-from f1_strategy.adapters.observability import FIELDS
 from f1_strategy.adapters.settings import ApiSettings
 from f1_strategy.application.assistant import (
     AnswerQuestion,
@@ -39,6 +38,7 @@ from f1_strategy.application.assistant import (
     ToolCall,
     TurnEnd,
 )
+from f1_strategy.application.logs import FIELDS
 from f1_strategy.domain.assistant import (
     AnswerError,
     ArticleSource,

@@ -22,12 +22,12 @@ from f1_strategy.adapters.http.services import (
     AssistantDisabledError,
     Services,
 )
-from f1_strategy.adapters.observability import log_fields
 from f1_strategy.adapters.simulation_bodies import (
     StintRequest,
     StrategyResponse,
     strategy_response,
 )
+from f1_strategy.application.logs import log_fields
 from f1_strategy.domain.assistant import (
     AnswerError,
     AnswerEvent,

@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from f1_strategy.adapters.http.errors import error_response, request_id
 from f1_strategy.adapters.http.responses import ErrorCode, ErrorResponse
 from f1_strategy.adapters.http.services import Services
-from f1_strategy.adapters.observability import log_fields
+from f1_strategy.application.logs import log_fields
 from f1_strategy.application.readiness import Dependency, Readiness
 
 router = APIRouter(tags=["health"])

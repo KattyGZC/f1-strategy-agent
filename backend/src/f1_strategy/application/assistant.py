@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Protocol
 
+from f1_strategy.application.logs import log_fields
 from f1_strategy.domain.assistant import (
     AnswerError,
     AnswerEvent,
@@ -321,7 +322,7 @@ class _Answer:
     async def _cite(self, cited_id: str) -> None:
         citation = self._ledger.cite(cited_id)
         if citation is None:
-            logger.warning("citation_dropped", extra={"source_id": cited_id})
+            logger.warning("citation_dropped", extra=log_fields(source_id=cited_id))
             return
         await self._emit(citation)
 

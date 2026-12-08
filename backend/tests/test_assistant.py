@@ -25,6 +25,7 @@ from f1_strategy.application.assistant import (
     TurnEnd,
     UnexpectedStopReasonError,
 )
+from f1_strategy.application.logs import FIELDS
 from f1_strategy.domain.assistant import (
     AnswerError,
     AnswerEvent,
@@ -267,8 +268,8 @@ async def test_a_citation_of_a_source_no_tool_returned_is_dropped_and_logged(
         events = await answer(model, [strategy])
 
     assert events[-2:] == [TextEvent("Norris stopped twice."), DoneEvent(AnswerOutcome.ANSWERED)]
-    assert [(record.message, record.__dict__["source_id"]) for record in caplog.records] == [
-        ("citation_dropped", "row:pit:9590:4:30")
+    assert [(record.message, record.__dict__[FIELDS]) for record in caplog.records] == [
+        ("citation_dropped", {"source_id": "row:pit:9590:4:30"})
     ]
 
 
