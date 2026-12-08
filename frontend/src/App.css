@@ -1190,6 +1190,14 @@ main {
   overflow-wrap: anywhere;
 }
 
+.source-excerpt {
+  margin: 0;
+  padding-left: 0.75rem;
+  border-left: 2px solid var(--line-strong);
+  color: var(--muted);
+  white-space: pre-line;
+}
+
 @media (max-width: 48rem) {
   .race-setup {
     grid-template-columns: minmax(0, 1fr);

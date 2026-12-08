@@ -56,6 +56,76 @@
         "title": "AnswerRequest",
         "type": "object"
       },
+      "ArticleSourceBody": {
+        "description": "A rule of the edition in force, as an excerpt and a link to the FIA's PDF at its page;\nthe API never serves the PDF or the rule's full text (ADR 0024).",
+        "properties": {
+          "document": {
+            "$ref": "#/components/schemas/RulesDocument"
+          },
+          "excerpt": {
+            "title": "Excerpt",
+            "type": "string"
+          },
+          "issue": {
+            "title": "Issue",
+            "type": "integer"
+          },
+          "issue_date": {
+            "format": "date",
+            "title": "Issue Date",
+            "type": "string"
+          },
+          "kind": {
+            "const": "article",
+            "default": "article",
+            "title": "Kind",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "string"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "part": {
+            "title": "Part",
+            "type": "integer"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "season": {
+            "title": "Season",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "season",
+          "document",
+          "issue",
+          "revision",
+          "issue_date",
+          "number",
+          "part",
+          "title",
+          "page",
+          "excerpt",
+          "url"
+        ],
+        "title": "ArticleSourceBody",
+        "type": "object"
+      },
       "AssistantResponse": {
         "properties": {
           "question_max_chars": {
@@ -1445,6 +1515,14 @@
         "title": "RowTable",
         "type": "string"
       },
+      "RulesDocument": {
+        "enum": [
+          "sporting",
+          "sporting_section_b"
+        ],
+        "title": "RulesDocument",
+        "type": "string"
+      },
       "SeekRequest": {
         "properties": {
           "lap_number": {
@@ -1861,6 +1939,7 @@
       "SourceBody": {
         "discriminator": {
           "mapping": {
+            "article": "#/components/schemas/ArticleSourceBody",
             "row": "#/components/schemas/RowSourceBody",
             "simulation": "#/components/schemas/SimulationSourceBody"
           },
@@ -1872,6 +1951,9 @@
           },
           {
             "$ref": "#/components/schemas/SimulationSourceBody"
+          },
+          {
+            "$ref": "#/components/schemas/ArticleSourceBody"
           }
         ]
       },

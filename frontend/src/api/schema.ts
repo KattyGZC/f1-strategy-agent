@@ -331,6 +331,42 @@ export interface components {
             /** Question */
             question: string;
         };
+        /**
+         * ArticleSourceBody
+         * @description A rule of the edition in force, as an excerpt and a link to the FIA's PDF at its page;
+         *     the API never serves the PDF or the rule's full text (ADR 0024).
+         */
+        ArticleSourceBody: {
+            document: components["schemas"]["RulesDocument"];
+            /** Excerpt */
+            excerpt: string;
+            /** Issue */
+            issue: number;
+            /**
+             * Issue Date
+             * Format: date
+             */
+            issue_date: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "article";
+            /** Number */
+            number: string;
+            /** Page */
+            page: number;
+            /** Part */
+            part: number;
+            /** Revision */
+            revision: number;
+            /** Season */
+            season: number;
+            /** Title */
+            title: string;
+            /** Url */
+            url: string;
+        };
         /** AssistantResponse */
         AssistantResponse: {
             /**
@@ -855,6 +891,11 @@ export interface components {
          * @enum {string}
          */
         RowTable: "session" | "session_result" | "starting_grid" | "stint" | "pit" | "lap" | "race_control" | "weather";
+        /**
+         * RulesDocument
+         * @enum {string}
+         */
+        RulesDocument: "sporting" | "sporting_section_b";
         /** SeekRequest */
         SeekRequest: {
             /** Lap Number */
@@ -1032,7 +1073,7 @@ export interface components {
             /** Year */
             year: number;
         };
-        SourceBody: components["schemas"]["RowSourceBody"] | components["schemas"]["SimulationSourceBody"];
+        SourceBody: components["schemas"]["RowSourceBody"] | components["schemas"]["SimulationSourceBody"] | components["schemas"]["ArticleSourceBody"];
         /** SpeedRequest */
         SpeedRequest: {
             speed: components["schemas"]["ReplaySpeed"];

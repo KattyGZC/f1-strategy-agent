@@ -33,6 +33,11 @@ export const ROW_TABLE_LABEL: Readonly<Record<Schemas['RowTable'], string>> = {
   weather: 'Weather reading',
 }
 
+export const RULES_DOCUMENT_LABEL: Readonly<Record<Schemas['RulesDocument'], string>> = {
+  sporting: 'Sporting Regulations',
+  sporting_section_b: 'Regulations, Section B [Sporting]',
+}
+
 export const DECLINE_LABEL: Readonly<Record<Schemas['DeclineReason'], string>> = {
   future_race: 'That race has not been run yet, so there is no data about it.',
   live_data: 'Only past races are loaded, not live data.',
