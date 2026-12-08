@@ -60,8 +60,20 @@ class EditionPages(Protocol):
         ...
 
 
+@dataclass(frozen=True)
+class ScoredChunk:
+    """`score` is the cosine of the chunk's vector and the query's, 1 for the same direction."""
+
+    chunk: RuleChunk
+    score: float
+
+
 class Embedder(Protocol):
     async def embed_documents(self, texts: Sequence[str]) -> tuple[Vector, ...]: ...
+
+
+class QueryEmbedder(Protocol):
+    async def embed_query(self, text: str) -> Vector: ...
 
 
 class RuleIndex(Protocol):

@@ -15,7 +15,12 @@ from f1_strategy.adapters.fia import FiaClient, FiaError
 from f1_strategy.adapters.http_client import HttpClient, HttpTransport, http_client
 from f1_strategy.adapters.openf1 import OpenF1Client, OpenF1Error
 from f1_strategy.adapters.pdf_text import PdfTextError, StoredEditionPages
-from f1_strategy.adapters.rate_limit import RateLimit, SlidingWindowRateLimiter
+from f1_strategy.adapters.rate_limit import (
+    MINUTE_S,
+    RateLimit,
+    SlidingWindowRateLimiter,
+    per_minute,
+)
 from f1_strategy.adapters.raw_store import (
     MongoClient,
     MongoRawStore,
@@ -77,7 +82,6 @@ class MissingSecretError(LookupError):
 
 
 SECOND_S = 1.0
-MINUTE_S = 60.0
 DEFAULT_SESSION_TYPES = (SessionType.RACE, SessionType.QUALIFYING)
 EXPECTED_FAILURES = (
     OpenF1Error,
@@ -308,7 +312,7 @@ async def _embed(
 
 
 def _embedder(http: HttpClient, settings: Settings, model: EmbeddingModel) -> VoyageEmbedder:
-    limiter = SlidingWindowRateLimiter([RateLimit(settings.voyage_requests_per_minute, MINUTE_S)])
+    limiter = per_minute(settings.voyage_requests_per_minute)
     retry = RetryPolicy(settings.voyage_max_attempts, settings.voyage_backoff_base_s)
     return VoyageEmbedder(http, limiter, retry, model)
 
