@@ -1,8 +1,10 @@
-"""A scripted model, fake tools and a timer for the answer use case, and what they say."""
+"""A scripted model, fake tools, a timer, a clock and a budget ledger for the answer use cases,
+and what they say."""
 
 import asyncio
 from collections.abc import AsyncGenerator, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 
 from f1_strategy.application.assistant import (
     AnswerLimits,
@@ -18,6 +20,15 @@ from f1_strategy.application.assistant import (
     ToolSpec,
     TranscriptEntry,
     TurnEnd,
+)
+from f1_strategy.application.budget import (
+    Admission,
+    Admitted,
+    BudgetState,
+    Busy,
+    Open,
+    ProviderPaused,
+    Spent,
 )
 from f1_strategy.domain.assistant import (
     DeclineReason,
@@ -152,3 +163,39 @@ DECLINED = Declined(DeclineReason.FUTURE_RACE, "norris_monza_stops")
 
 def cite(source: Source) -> CitationDelta:
     return CitationDelta(source_id(source))
+
+
+NOW = datetime(2026, 12, 8, 15, 30, tzinfo=UTC)
+
+
+@dataclass(frozen=True)
+class FixedClock:
+    now: datetime = NOW
+
+    def utc_now(self) -> datetime:
+        return self.now
+
+
+@dataclass
+class FakeLedger:
+    """Admits every answer unless it holds a refusal, which `state` reports too."""
+
+    refusal: Busy | Spent | ProviderPaused | None = None
+    admitted: list[tuple[str, int, datetime]] = field(default_factory=list)
+    asked: list[tuple[int, datetime]] = field(default_factory=list)
+    settled: list[tuple[Admitted, int]] = field(default_factory=list)
+    paused_at: list[datetime] = field(default_factory=list)
+
+    async def admit(self, answer_id: str, reserve_micro_usd: int, now: datetime) -> Admission:
+        self.admitted.append((answer_id, reserve_micro_usd, now))
+        return Admitted(answer_id, now) if self.refusal is None else self.refusal
+
+    async def state(self, reserve_micro_usd: int, now: datetime) -> BudgetState:
+        self.asked.append((reserve_micro_usd, now))
+        return Open() if self.refusal is None or isinstance(self.refusal, Busy) else self.refusal
+
+    async def settle(self, admitted: Admitted, delta_micro_usd: int) -> None:
+        self.settled.append((admitted, delta_micro_usd))
+
+    async def pause_provider(self, now: datetime) -> None:
+        self.paused_at.append(now)

@@ -29,7 +29,7 @@ from f1_strategy.domain.assistant import (
     TextEvent,
     ToolName,
 )
-from f1_strategy.domain.budget import TokenUsage
+from f1_strategy.domain.budget import NO_USAGE, TokenUsage
 
 logger = logging.getLogger("f1_strategy.assistant")
 
@@ -213,6 +213,16 @@ class AnswerLimits:
 type EventSink = Callable[[AnswerEvent], Awaitable[None]]
 
 
+@dataclass
+class SpendMeter:
+    """What one answer's model turns used. A turn reports its usage only when it ends, so one
+    still open when the answer stops is not counted; a turn the provider refused was not billed."""
+
+    usage: TokenUsage = NO_USAGE
+    turn_open: bool = False
+    spend_limit_reached: bool = False
+
+
 @dataclass(frozen=True)
 class _Wiring:
     model: LanguageModel
@@ -247,9 +257,10 @@ class AnswerQuestion:
         self._timer = timer
         self._answer_timeout_s = limits.answer_timeout_s
 
-    async def __call__(self, question: str, emit: EventSink) -> None:
-        """Emits the answer's events; the last one is a `DoneEvent` or an `ErrorEvent`."""
-        answer = asyncio.create_task(_Answer(self._wiring, emit).run(question))
+    async def __call__(self, question: str, emit: EventSink, meter: SpendMeter) -> None:
+        """Emits the answer's events; the last one is a `DoneEvent` or an `ErrorEvent`. `meter`
+        holds what the model used, also when the answer is cancelled."""
+        answer = asyncio.create_task(_Answer(self._wiring, emit, meter).run(question))
         deadline = asyncio.create_task(self._timer.sleep(self._answer_timeout_s))
         try:
             await asyncio.wait((answer, deadline), return_when=asyncio.FIRST_COMPLETED)
@@ -264,11 +275,12 @@ class AnswerQuestion:
 
 
 class _Answer:
-    """The state of one answer: its transcript, its ledger and its steps."""
+    """The state of one answer: its transcript, its ledger, its steps and its spend."""
 
-    def __init__(self, wiring: _Wiring, emit: EventSink) -> None:
+    def __init__(self, wiring: _Wiring, emit: EventSink, meter: SpendMeter) -> None:
         self._wiring = wiring
         self._emit = emit
+        self._meter = meter
         self._ledger = CitationLedger()
         self._steps = 0
 
@@ -279,8 +291,11 @@ class _Answer:
             try:
                 outcome = await self._model_turn(transcript)
             except ModelUnavailableError:
+                self._meter.turn_open = False
                 return await self._emit(ErrorEvent(AnswerError.MODEL_UNAVAILABLE))
             except SpendLimitReachedError:
+                self._meter.turn_open = False
+                self._meter.spend_limit_reached = True
                 return await self._emit(ErrorEvent(AnswerError.ASSISTANT_PAUSED))
             end = _end_of_turn(outcome.stop_reason)
             if end is not None:
@@ -297,6 +312,7 @@ class _Answer:
         wiring = self._wiring
         text: list[str] = []
         calls: list[ToolCall] = []
+        self._meter.turn_open = True
         async with aclosing(wiring.model.turn(transcript, wiring.specs)) as events:
             async for event in events:
                 match event:
@@ -308,6 +324,8 @@ class _Answer:
                     case ToolCall():
                         calls.append(event)
                     case _:
+                        self._meter.usage += event.usage
+                        self._meter.turn_open = False
                         turn = ModelTurn("".join(text), tuple(calls), event.record)
                         return _TurnOutcome(turn, event.stop_reason)
         raise RuntimeError("the model's turn ended without a TurnEnd")
