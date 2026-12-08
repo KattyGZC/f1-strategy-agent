@@ -1,23 +1,28 @@
 import hashlib
 import random
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from itertools import pairwise
 
+import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
 from f1_strategy.domain.assistant import (
+    ArticleSource,
     CitationEvent,
     CitationLedger,
     RowSource,
     RowTable,
     SimulationSource,
+    article_source,
+    excerpt,
     source_id,
     spaced_readings,
 )
 from f1_strategy.domain.clean import Compound, Weather
+from f1_strategy.domain.rules import RuleChunk, RuleEdition, RulesDocument
 from f1_strategy.domain.strategy import NotModelled, Rejected, StrategyRejection, StrategyStint
 
 STINT = RowSource(
@@ -215,3 +220,70 @@ def test_spaced_readings_keep_the_earliest_and_no_two_closer_than_the_gap(
         any(timedelta(0) <= reading.date - earlier.date < TEN_MINUTES for earlier in kept)
         for reading in dropped
     )
+
+
+EDITION = RuleEdition(
+    season=2024,
+    document=RulesDocument.SPORTING,
+    issue=7,
+    revision=1,
+    issue_date=date(2024, 7, 31),
+    url="https://www.fia.com/sites/default/files/issue_7.pdf",
+    sha256="a" * 64,
+)
+RULE = RuleChunk("55.3", 2, "SAFETY CAR", 41, "The safety car may be brought into operation.")
+
+
+def test_an_article_source_points_at_its_page_of_the_fia_s_pdf() -> None:
+    article = article_source(EDITION, RULE, excerpt_max_chars=600)
+
+    assert article == ArticleSource(
+        edition=EDITION,
+        number="55.3",
+        part=2,
+        title="SAFETY CAR",
+        page=41,
+        excerpt="The safety car may be brought into operation.",
+    )
+    assert article.url == "https://www.fia.com/sites/default/files/issue_7.pdf#page=41"
+
+
+def test_an_article_source_id_names_its_edition_number_and_part() -> None:
+    article = article_source(EDITION, RULE, excerpt_max_chars=600)
+
+    assert source_id(article) == "article:2024:sporting:7:1:55.3:2"
+    assert source_id(replace(article, part=1)) != source_id(article)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("The car will stop.", "The car will stop."),
+        ("The car will stop now!", "The car will stop now!"),
+        ("The car will stop now and wait", "The car will stop now…"),
+        ("The car will stop nowhere", "The car will stop…"),
+        ("Neutralisation-of-the-race", "Neutralisation-of-the…"),
+        (" Neutralisation-of-the-race", " Neutralisation-of-th…"),
+    ],
+    ids=[
+        "shorter",
+        "the limit",
+        "a word ends at the cut",
+        "cut back to a word",
+        "one long word",
+        "a leading blank is no word to cut back to",
+    ],
+)
+def test_an_excerpt_is_cut_at_a_word_with_an_ellipsis(text: str, expected: str) -> None:
+    assert excerpt(text, max_chars=22) == expected
+
+
+@given(
+    text=st.text(alphabet="ab \n", max_size=80), max_chars=st.integers(min_value=2, max_value=40)
+)
+def test_an_excerpt_never_passes_its_limit_and_starts_the_text(text: str, max_chars: int) -> None:
+    cut = excerpt(text, max_chars)
+
+    assert len(cut) <= max_chars
+    assert text.startswith(cut.removesuffix("…"))
+    assert (cut == text) == (len(text) <= max_chars)

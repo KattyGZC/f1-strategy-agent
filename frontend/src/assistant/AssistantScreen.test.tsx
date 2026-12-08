@@ -301,6 +301,85 @@ describe('AssistantScreen', () => {
     ).toBeInTheDocument()
   })
 
+  it('opens a cited article as its excerpt and a link to its page of the FIA PDF', async () => {
+    const stream = answerStream()
+    renderScreen({ 'POST /api/answers': stream.route })
+    await askTheSuggestion()
+    const source: components['schemas']['ArticleSourceBody'] = {
+      kind: 'article',
+      season: 2024,
+      document: 'sporting',
+      issue: 6,
+      revision: 2,
+      issue_date: '2024-04-30',
+      number: '30.5',
+      part: 2,
+      title: 'SUPPLY OF TYRES',
+      page: 27,
+      excerpt: 'Each driver must use at least two different specifications…',
+      url: 'https://www.fia.com/sites/default/files/issue_6_v2.pdf#page=27',
+    }
+
+    stream.send(
+      { kind: 'text', delta: 'Two compounds are required' },
+      { kind: 'citation', number: 1, source },
+      { kind: 'done', outcome: 'answered' },
+    )
+    fireEvent.click(await answer().findByRole('button', { name: 'Source 1' }))
+
+    const panel = within(screen.getByRole('complementary', { name: 'Source 1' }))
+    expect(
+      panel.getByRole('heading', { level: 3, name: 'Article 30.5, part 2' }),
+    ).toBeInTheDocument()
+    expect(
+      panel.getByText('SUPPLY OF TYRES, 2024 Sporting Regulations, Issue 6 V2 of 2024-04-30'),
+    ).toBeInTheDocument()
+    expect(
+      panel.getByText('Each driver must use at least two different specifications…'),
+    ).toBeInTheDocument()
+    const link = panel.getByRole('link', { name: "Page 27 of the FIA's PDF" })
+    expect(link).toHaveAttribute('href', source.url)
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+  })
+
+  it('names the first part of a 2026 article without a part or a revision', async () => {
+    const stream = answerStream()
+    renderScreen({ 'POST /api/answers': stream.route })
+    await askTheSuggestion()
+
+    stream.send(
+      { kind: 'text', delta: 'The safety car' },
+      {
+        kind: 'citation',
+        number: 1,
+        source: {
+          kind: 'article',
+          season: 2026,
+          document: 'sporting_section_b',
+          issue: 9,
+          revision: 1,
+          issue_date: '2026-10-01',
+          number: 'B5.13.1',
+          part: 1,
+          title: 'Safety Car (SC)',
+          page: 58,
+          excerpt: 'The safety car will be driven by an experienced circuit driver.',
+          url: 'https://www.fia.com/system/files/documents/iss_09.pdf#page=58',
+        },
+      },
+    )
+    fireEvent.click(await answer().findByRole('button', { name: 'Source 1' }))
+
+    const panel = within(screen.getByRole('complementary', { name: 'Source 1' }))
+    expect(panel.getByRole('heading', { level: 3, name: 'Article B5.13.1' })).toBeInTheDocument()
+    expect(
+      panel.getByText(
+        'Safety Car (SC), 2026 Regulations, Section B [Sporting], Issue 9 of 2026-10-01',
+      ),
+    ).toBeInTheDocument()
+  })
+
   it('shows a citation whose source never arrived as its number, with nothing to open', async () => {
     const stream = answerStream()
     renderScreen({ 'POST /api/answers': stream.route })

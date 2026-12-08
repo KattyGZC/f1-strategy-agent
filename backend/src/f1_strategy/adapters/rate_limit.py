@@ -4,6 +4,8 @@ from collections import deque
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 
+MINUTE_S = 60.0
+
 
 @dataclass(frozen=True)
 class RateLimit:
@@ -43,3 +45,7 @@ class SlidingWindowRateLimiter:
         if len(in_window) < limit.max_requests:
             return 0.0
         return in_window[-limit.max_requests] + limit.period_s - now
+
+
+def per_minute(max_requests: int) -> SlidingWindowRateLimiter:
+    return SlidingWindowRateLimiter([RateLimit(max_requests, MINUTE_S)])

@@ -169,3 +169,25 @@ async def test_an_answer_that_is_not_the_texts_embeddings_fails(
 ) -> None:
     with pytest.raises(VoyageError, match=rf"^POST /embeddings -> {reason}"):
         await Voyage(answer(body)).embed()
+
+
+@pytest.mark.anyio
+async def test_a_question_is_posted_as_a_query_and_gives_one_vector() -> None:
+    voyage = Voyage(answer({**TWO_DOCUMENTS, "data": recorded_data()[:1]}))
+
+    async with httpx2.AsyncClient(
+        base_url="https://voyage.test/v1", transport=httpx2.MockTransport(voyage)
+    ) as http:
+        embedder = VoyageEmbedder(
+            http, SlidingWindowRateLimiter([RateLimit(1000, 60)]), RETRY, MODEL, sleep=voyage.sleep
+        )
+        vector = await embedder.embed_query("When is the safety car deployed?")
+
+    assert list(vector) == recorded_vectors()[0]
+    assert json.loads(voyage.requests[0].content) == {
+        "input": ["When is the safety car deployed?"],
+        "model": "voyage-4",
+        "input_type": "query",
+        "output_dimension": 1024,
+        "truncation": False,
+    }

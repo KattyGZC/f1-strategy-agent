@@ -192,7 +192,7 @@ RACE_LISTING_QUERY = """
     LIMIT %(limit)s
 """
 RACE_HEADER_QUERY = """
-    SELECT s.session_key, m.year, m.meeting_name
+    SELECT s.session_key, m.year, m.meeting_name, s.date_start
     FROM session s JOIN meeting m USING (meeting_key) WHERE s.session_key = %s
 """
 LAPS_WHERE = """
@@ -237,6 +237,7 @@ class RaceHeader:
     session_key: int
     year: int
     meeting_name: str
+    date_start: datetime
 
 
 @dataclass(frozen=True)

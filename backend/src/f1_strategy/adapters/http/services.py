@@ -5,7 +5,7 @@ import os
 import secrets
 import socket
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Annotated
@@ -20,6 +20,8 @@ from f1_strategy.adapters.assistant_tools import (
     RaceControlMessages,
     RaceResults,
     RaceWeather,
+    RulesSearch,
+    SearchRules,
     SimulateStrategiesTool,
 )
 from f1_strategy.adapters.clean_store import (
@@ -31,10 +33,16 @@ from f1_strategy.adapters.clean_store import (
     PostgresSessionCatalog,
     connection_pool,
 )
+from f1_strategy.adapters.embeddings import VoyageEmbedder
+from f1_strategy.adapters.http_client import HttpClient, http_client
 from f1_strategy.adapters.language_model import ClaudeModel, ModelOptions, anthropic_client
+from f1_strategy.adapters.rate_limit import per_minute
 from f1_strategy.adapters.replay_store import RedisPing, RedisReplayStore, redis_client
+from f1_strategy.adapters.rule_store import PostgresRuleIndex
+from f1_strategy.adapters.rules_manifest import RULES_MANIFEST, load_rules_manifest
 from f1_strategy.adapters.settings import ApiSettings
 from f1_strategy.application.assistant import AnswerLimits, AnswerQuestion
+from f1_strategy.application.embedding import EmbeddingModel
 from f1_strategy.application.readiness import CheckReadiness, Dependency
 from f1_strategy.application.replay import (
     ControlReplay,
@@ -47,6 +55,8 @@ from f1_strategy.application.replay import (
 )
 from f1_strategy.application.sessions import ListSessions, ReadSession
 from f1_strategy.application.simulation import ListRaces, ReadRace, SimulateStrategies
+from f1_strategy.domain.retry import RetryPolicy
+from f1_strategy.domain.rules import RuleEdition
 
 REPLAY_ID_BYTES = 16
 
@@ -172,7 +182,7 @@ async def assistant_service(
     settings: ApiSettings, pool: Pool, clock: SystemClock
 ) -> AsyncIterator[Assistant]:
     """The assistant with its tools when it is enabled; leaving the block closes its model
-    client."""
+    and embedding clients."""
     if not settings.assistant_enabled:
         yield AssistantDisabled()
         return
@@ -191,6 +201,13 @@ async def assistant_service(
     )
     facts = PostgresRaceFacts(pool)
     max_rows = settings.assistant_tool_max_rows
+    manifest = await asyncio.to_thread(load_rules_manifest, RULES_MANIFEST)
+    voyage = http_client(
+        settings.rules_query_timeout_s,
+        None,
+        str(settings.voyage_base_url),
+        headers={"Authorization": f"Bearer {settings.voyage_api_key.get_secret_value()}"},
+    )
     tools = (
         FindRaces(facts, max_rows),
         RaceResults(facts, max_rows),
@@ -202,9 +219,31 @@ async def assistant_service(
     )
     limits = AnswerLimits(settings.assistant_max_tool_rounds, settings.assistant_answer_timeout_s)
     try:
-        yield AssistantAvailable(
-            AnswerQuestion(model, tools, DeclineQuestion(), clock, limits),
-            settings.assistant_question_max_chars,
-        )
+        async with voyage as http:
+            search = _search_rules(settings, facts, PostgresRuleIndex(pool), http, manifest)
+            yield AssistantAvailable(
+                AnswerQuestion(model, (*tools, search), DeclineQuestion(), clock, limits),
+                settings.assistant_question_max_chars,
+            )
     finally:
         await model.aclose()
+
+
+def _search_rules(
+    settings: ApiSettings,
+    facts: PostgresRaceFacts,
+    index: PostgresRuleIndex,
+    http: HttpClient,
+    manifest: Sequence[RuleEdition],
+) -> SearchRules:
+    model = EmbeddingModel(settings.embedding_model, settings.embedding_dimension)
+    embedder = VoyageEmbedder(
+        http,
+        per_minute(settings.voyage_requests_per_minute),
+        RetryPolicy(settings.rules_query_max_attempts, settings.voyage_backoff_base_s),
+        model,
+    )
+    search = RulesSearch(
+        model, settings.rules_top_k, settings.rules_min_score, settings.rules_excerpt_max_chars
+    )
+    return SearchRules(facts, index, embedder, manifest, search)

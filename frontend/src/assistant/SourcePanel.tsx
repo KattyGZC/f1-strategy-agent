@@ -3,11 +3,12 @@ import { NOTHING } from '../format.ts'
 import { COMPOUND_LOOK } from '../look.ts'
 import { StrategyResults } from '../simulator/StrategyResults.tsx'
 import type { Source } from './answer.ts'
-import { ROW_TABLE_LABEL } from './labels.ts'
+import { ROW_TABLE_LABEL, RULES_DOCUMENT_LABEL } from './labels.ts'
 
 type Schemas = components['schemas']
 type Row = Schemas['RowSourceBody']
 type Simulation = Schemas['SimulationSourceBody']
+type Article = Schemas['ArticleSourceBody']
 
 interface Props {
   number: number
@@ -24,8 +25,43 @@ export function SourcePanel({ number, source, onClose }: Readonly<Props>) {
           Close
         </button>
       </header>
-      {source.kind === 'row' ? <RowFacts row={source} /> : <SimulationFacts simulation={source} />}
+      <SourceFacts source={source} />
     </aside>
+  )
+}
+
+function SourceFacts({ source }: Readonly<{ source: Source }>) {
+  switch (source.kind) {
+    case 'row':
+      return <RowFacts row={source} />
+    case 'simulation':
+      return <SimulationFacts simulation={source} />
+    case 'article':
+      return <ArticleFacts article={source} />
+  }
+}
+
+/** An excerpt of the cited rule and a link to its page of the FIA's own PDF; the full text
+ * stays with the FIA. */
+function ArticleFacts({ article }: Readonly<{ article: Article }>) {
+  const part = article.part > 1 ? `, part ${article.part}` : ''
+  const revision = article.revision > 1 ? ` V${article.revision}` : ''
+  return (
+    <>
+      <h3>
+        Article {article.number}
+        {part}
+      </h3>
+      <p className="muted">
+        {article.title}, {article.season} {RULES_DOCUMENT_LABEL[article.document]}, Issue{' '}
+        {article.issue}
+        {revision} of {article.issue_date}
+      </p>
+      <blockquote className="source-excerpt">{article.excerpt}</blockquote>
+      <a href={article.url} target="_blank" rel="noopener noreferrer">
+        Page {article.page} of the FIA&apos;s PDF
+      </a>
+    </>
   )
 }
 

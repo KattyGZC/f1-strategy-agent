@@ -6,6 +6,7 @@ from f1_strategy.adapters.clean_store import Pool
 from f1_strategy.application.embedding import (
     ChunkEmbedding,
     EmbeddingModel,
+    ScoredChunk,
     StoredEdition,
     Vector,
 )
@@ -15,6 +16,7 @@ STORED_QUERY = """
     SELECT season, document, issue, revision, issue_date, url, sha256, chunker_version
     FROM rule_edition WHERE edition_key = %s
 """
+# Both reads select a chunk's columns in the order of RuleChunk's fields.
 # A chunk is embedded by a model when it has that model's vector, of the column's dimension.
 PENDING_QUERY = """
     SELECT number, part, title, page, text FROM rule_chunk
@@ -23,6 +25,17 @@ PENDING_QUERY = """
         OR vector_dims(embedding) <> %(dimension)s
     )
     ORDER BY page, number, part
+"""
+# Ranked exactly within the edition: an approximate index scan filtered to one edition can
+# return fewer than top_k rows, since pgvector applies the filter after the index scan.
+SEARCH_QUERY = """
+    WITH edition AS MATERIALIZED (
+        SELECT number, part, title, page, text, embedding FROM rule_chunk
+        WHERE edition_key = %(edition_key)s AND embedding_model = %(model)s
+            AND vector_dims(embedding) = %(dimension)s
+    )
+    SELECT number, part, title, page, text, -(embedding <#> %(query)s::vector)
+    FROM edition ORDER BY embedding <#> %(query)s::vector, number, part LIMIT %(top_k)s
 """
 SAVE_EDITION = """
     INSERT INTO rule_edition (edition_key, season, document, issue, revision, issue_date, url,
@@ -93,10 +106,18 @@ class PostgresRuleIndex:
         async with self._pool.connection() as connection:
             cursor = await connection.execute(PENDING_QUERY, _keyed(edition_key, model))
             rows = await cursor.fetchall()
-        return tuple(
-            RuleChunk(str(number), int(part), str(title), int(page), str(text))
-            for number, part, title, page, text in rows
-        )
+        return tuple(RuleChunk(*row) for row in rows)
+
+    async def search(
+        self, edition_key: str, model: EmbeddingModel, query: Vector, top_k: int
+    ) -> tuple[ScoredChunk, ...]:
+        """The edition's `top_k` chunks nearest the query, ties by number and part; none when
+        the edition has no chunk embedded by `model`."""
+        parameters = {**_keyed(edition_key, model), "query": _vector_literal(query), "top_k": top_k}
+        async with self._pool.connection() as connection:
+            cursor = await connection.execute(SEARCH_QUERY, parameters)
+            rows = await cursor.fetchall()
+        return tuple(ScoredChunk(RuleChunk(*row[:-1]), row[-1]) for row in rows)
 
     async def save(
         self, edition_key: str, model: EmbeddingModel, embeddings: Sequence[ChunkEmbedding]

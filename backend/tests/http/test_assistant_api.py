@@ -4,7 +4,7 @@ import logging
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 import pytest
@@ -41,12 +41,14 @@ from f1_strategy.application.assistant import (
 )
 from f1_strategy.domain.assistant import (
     AnswerError,
+    ArticleSource,
     RowSource,
     RowTable,
     SimulationSource,
     ToolName,
 )
 from f1_strategy.domain.clean import Compound
+from f1_strategy.domain.rules import RuleEdition, RulesDocument
 from f1_strategy.domain.strategy import StrategyStint, not_modelled, simulate
 from tests.assistant_fakes import (
     LIMITS,
@@ -297,6 +299,50 @@ def test_a_cited_simulation_holds_the_request_and_the_response_of_the_simulation
     }
 
 
+def test_a_cited_article_holds_its_edition_excerpt_and_the_fia_s_page(
+    settings: ApiSettings,
+) -> None:
+    edition = RuleEdition(
+        season=2024,
+        document=RulesDocument.SPORTING,
+        issue=6,
+        revision=2,
+        issue_date=date(2024, 4, 30),
+        url="https://www.fia.com/sites/default/files/issue_6_v2.pdf",
+        sha256="a" * 64,
+    )
+    article = ArticleSource(edition, "55.3", 1, "SAFETY CAR", 41, "The safety car may…")
+    found = Found((ResultBlock(article, title="article", text="The safety car may be used."),), 0)
+    tool = FakeTool(ToolName.SEARCH_RULES, [found])
+    call = ToolCall("call_1", ToolName.SEARCH_RULES, {"query": "safety car", "season": 2024})
+    script: ModelScript = [tool_turn(call), final_turn(TextDelta("It may."), cite(article))]
+
+    with client_with(settings, available(script, (tool,))) as client:
+        events = answer_events(client).events
+
+    assert events[-2] == (
+        "citation",
+        {
+            "kind": "citation",
+            "number": 1,
+            "source": {
+                "kind": "article",
+                "season": 2024,
+                "document": "sporting",
+                "issue": 6,
+                "revision": 2,
+                "issue_date": "2024-04-30",
+                "number": "55.3",
+                "part": 1,
+                "title": "SAFETY CAR",
+                "page": 41,
+                "excerpt": "The safety car may…",
+                "url": "https://www.fia.com/sites/default/files/issue_6_v2.pdf#page=41",
+            },
+        },
+    )
+
+
 def test_a_declined_question_names_its_reason_and_suggestion(settings: ApiSettings) -> None:
     with client_with(settings, available([tool_turn(decline_call())])) as client:
         events = answer_events(client).events
@@ -369,7 +415,11 @@ def test_every_answer_error_is_an_api_error_code_with_a_detail() -> None:
 
 def test_an_enabled_assistant_starts_available_with_its_model(settings: ApiSettings) -> None:
     enabled = settings.model_copy(
-        update={"assistant_enabled": True, "anthropic_api_key": SecretStr("sk-test")}
+        update={
+            "assistant_enabled": True,
+            "anthropic_api_key": SecretStr("sk-test"),
+            "voyage_api_key": SecretStr("pa-test"),
+        }
     )
     options = {"loop_factory": asyncio.SelectorEventLoop}
 

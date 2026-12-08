@@ -26,6 +26,7 @@ ERROR_BODY_PREVIEW_CHARS = 200
 
 class InputType(StrEnum):
     DOCUMENT = "document"
+    QUERY = "query"
 
 
 class VoyageError(Exception):
@@ -56,10 +57,17 @@ class VoyageEmbedder:
         self._model = model
 
     async def embed_documents(self, texts: Sequence[str]) -> tuple[Vector, ...]:
+        return await self._embedded(texts, InputType.DOCUMENT)
+
+    async def embed_query(self, text: str) -> Vector:
+        (vector,) = await self._embedded([text], InputType.QUERY)
+        return vector
+
+    async def _embedded(self, texts: Sequence[str], input_type: InputType) -> tuple[Vector, ...]:
         body = {
             "input": list(texts),
             "model": self._model.name,
-            "input_type": InputType.DOCUMENT,
+            "input_type": input_type,
             "output_dimension": self._model.dimension,
             # A text past the model's context fails instead of being embedded in part.
             "truncation": False,

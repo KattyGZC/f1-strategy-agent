@@ -47,6 +47,17 @@ def settings(postgres_server_uri: str, redis_server_uri: str) -> ApiSettings:
         assistant_answer_timeout_s=60,
         assistant_max_tool_rounds=6,
         assistant_tool_max_rows=60,
+        voyage_api_key=SecretStr(""),
+        voyage_base_url="https://voyage.test/v1",
+        voyage_requests_per_minute=60,
+        voyage_backoff_base_s=2,
+        embedding_model="voyage-4",
+        embedding_dimension=1024,
+        rules_query_timeout_s=10,
+        rules_query_max_attempts=2,
+        rules_top_k=5,
+        rules_min_score=0.4,
+        rules_excerpt_max_chars=600,
     )
 
 

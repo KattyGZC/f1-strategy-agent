@@ -4,7 +4,7 @@
 import asyncio
 import logging
 from collections.abc import AsyncIterator, Mapping
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated, Literal
@@ -33,6 +33,7 @@ from f1_strategy.domain.assistant import (
     AnswerEvent,
     AnswerEventKind,
     AnswerOutcome,
+    ArticleSource,
     CitationEvent,
     DeclinedEvent,
     DeclineReason,
@@ -49,6 +50,7 @@ from f1_strategy.domain.assistant import (
     TextEvent,
     ToolName,
 )
+from f1_strategy.domain.rules import RulesDocument
 from f1_strategy.domain.strategy import NotModelled
 
 # An answer's events wait here while the browser reads; the answer's limits bound how many
@@ -129,7 +131,27 @@ class SimulationSourceBody(BaseModel):
     not_modelled: list[NotModelled]
 
 
-type SourceBody = Annotated[RowSourceBody | SimulationSourceBody, Field(discriminator="kind")]
+class ArticleSourceBody(BaseModel):
+    """A rule of the edition in force, as an excerpt and a link to the FIA's PDF at its page;
+    the API never serves the PDF or the rule's full text (ADR 0024)."""
+
+    kind: Literal[SourceKind.ARTICLE] = SourceKind.ARTICLE
+    season: int
+    document: RulesDocument
+    issue: int
+    revision: int
+    issue_date: date
+    number: str
+    part: int
+    title: str
+    page: int
+    excerpt: str
+    url: str
+
+
+type SourceBody = Annotated[
+    RowSourceBody | SimulationSourceBody | ArticleSourceBody, Field(discriminator="kind")
+]
 
 
 class CitationEventBody(BaseModel):
@@ -276,7 +298,26 @@ def _body(event: AnswerEvent) -> AnswerEventBody:
 def _source(source: Source) -> SourceBody:
     if isinstance(source, SimulationSource):
         return _simulation(source)
+    if isinstance(source, ArticleSource):
+        return _article(source)
     return _row(source)
+
+
+def _article(source: ArticleSource) -> ArticleSourceBody:
+    edition = source.edition
+    return ArticleSourceBody(
+        season=edition.season,
+        document=edition.document,
+        issue=edition.issue,
+        revision=edition.revision,
+        issue_date=edition.issue_date,
+        number=source.number,
+        part=source.part,
+        title=source.title,
+        page=source.page,
+        excerpt=source.excerpt,
+        url=source.url,
+    )
 
 
 def _simulation(source: SimulationSource) -> SimulationSourceBody:
