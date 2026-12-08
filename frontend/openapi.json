@@ -126,6 +126,41 @@
         "title": "ArticleSourceBody",
         "type": "object"
       },
+      "AssistantPausedResponse": {
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ErrorCode"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          },
+          "resumes_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resumes At"
+          }
+        },
+        "required": [
+          "detail",
+          "code",
+          "request_id",
+          "resumes_at"
+        ],
+        "title": "AssistantPausedResponse",
+        "type": "object"
+      },
       "AssistantResponse": {
         "properties": {
           "question_max_chars": {
@@ -2376,7 +2411,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AssistantPausedResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
                 }
               }
             },

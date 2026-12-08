@@ -367,6 +367,16 @@ export interface components {
             /** Url */
             url: string;
         };
+        /** AssistantPausedResponse */
+        AssistantPausedResponse: {
+            code: components["schemas"]["ErrorCode"];
+            /** Detail */
+            detail: string;
+            /** Request Id */
+            request_id: string;
+            /** Resumes At */
+            resumes_at: string | null;
+        };
         /** AssistantResponse */
         AssistantResponse: {
             /**
@@ -1265,7 +1275,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
+                    "application/json": components["schemas"]["AssistantPausedResponse"] | components["schemas"]["ErrorResponse"];
                 };
             };
         };

@@ -1,6 +1,7 @@
 """Error responses the routes declare in the OpenAPI schema: one shape for every error, with a
 closed code a client and a log search branch on (ADR 0016)."""
 
+from datetime import datetime
 from enum import StrEnum
 from typing import Any
 
@@ -38,6 +39,10 @@ class ErrorResponse(BaseModel):
     detail: str
     code: ErrorCode
     request_id: str
+
+
+class AssistantPausedResponse(ErrorResponse):
+    resumes_at: datetime | None
 
 
 class InvalidField(BaseModel):
