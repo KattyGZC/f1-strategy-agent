@@ -2,7 +2,7 @@ import hashlib
 import itertools
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
-from datetime import date
+from datetime import UTC, date, datetime, timedelta, timezone
 
 import pytest
 from hypothesis import given
@@ -14,6 +14,8 @@ from f1_strategy.domain.rules import (
     RuleEdition,
     RulesDocument,
     RulesFormatError,
+    edition_in_force,
+    latest_edition,
     split_edition,
 )
 
@@ -414,3 +416,67 @@ def test_a_2026_edition_is_split_whole_in_order_and_at_points(
     pages = document.pages(page_2026, data.draw(page_cuts(document)))
 
     assert_whole_in_order_and_split_at_points(split_edition(SECTION_B, pages), document)
+
+
+def published(season: int, issue: int, issue_date: date, revision: int = 1) -> RuleEdition:
+    return replace(EDITION, season=season, issue=issue, revision=revision, issue_date=issue_date)
+
+
+ISSUE_5 = published(2024, 5, date(2024, 2, 28))
+ISSUE_6_V1 = published(2024, 6, date(2024, 4, 30))
+ISSUE_6_V2 = published(2024, 6, date(2024, 4, 30), revision=2)
+ISSUE_7 = published(2024, 7, date(2024, 7, 31))
+NEXT_SEASON_ISSUE_1 = published(2025, 1, date(2024, 7, 31))
+PUBLISHED = (ISSUE_7, NEXT_SEASON_ISSUE_1, ISSUE_6_V2, ISSUE_5, ISSUE_6_V1)
+
+
+def race_on(day: date) -> datetime:
+    return datetime(day.year, day.month, day.day, 13, tzinfo=UTC)
+
+
+@pytest.mark.parametrize(
+    ("race_day", "in_force"),
+    [
+        (date(2024, 3, 2), ISSUE_5),
+        (date(2024, 5, 5), ISSUE_6_V2),
+        (date(2024, 7, 30), ISSUE_6_V2),
+        (date(2024, 7, 31), ISSUE_7),
+        (date(2024, 12, 8), ISSUE_7),
+    ],
+    ids=["first race", "the later revision of a tie", "the day before", "the day of", "last race"],
+)
+def test_the_edition_in_force_is_the_season_s_latest_published_by_the_race(
+    race_day: date, in_force: RuleEdition
+) -> None:
+    assert edition_in_force(PUBLISHED, 2024, race_on(race_day)) == in_force
+
+
+def test_next_season_s_issue_published_during_this_one_is_never_in_force() -> None:
+    assert edition_in_force((ISSUE_6_V1, NEXT_SEASON_ISSUE_1), 2024, race_on(date(2024, 9, 1))) == (
+        ISSUE_6_V1
+    )
+
+
+def test_a_race_before_its_season_s_first_issue_has_no_edition() -> None:
+    assert edition_in_force(PUBLISHED, 2024, race_on(date(2024, 2, 27))) is None
+    assert edition_in_force(PUBLISHED, 2023, race_on(date(2023, 11, 26))) is None
+
+
+def test_a_later_issue_outranks_an_earlier_one_published_the_same_day() -> None:
+    same_day = published(2024, 8, date(2024, 7, 31))
+
+    assert edition_in_force((same_day, ISSUE_7), 2024, race_on(date(2024, 8, 1))) == same_day
+
+
+def test_the_latest_edition_of_a_season_is_its_last_published() -> None:
+    assert latest_edition(PUBLISHED, 2024) == ISSUE_7
+    assert latest_edition(PUBLISHED, 2025) == NEXT_SEASON_ISSUE_1
+    assert latest_edition(PUBLISHED, 2023) is None
+
+
+def test_the_race_s_day_is_its_day_in_utc() -> None:
+    late_on_the_issue_day = datetime(2024, 7, 31, 2, tzinfo=UTC)
+    same_instant_elsewhere = late_on_the_issue_day.astimezone(timezone(timedelta(hours=-5)))
+
+    assert edition_in_force(PUBLISHED, 2024, late_on_the_issue_day) == ISSUE_7
+    assert edition_in_force(PUBLISHED, 2024, same_instant_elsewhere) == ISSUE_7

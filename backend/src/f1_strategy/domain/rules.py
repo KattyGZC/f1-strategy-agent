@@ -1,9 +1,9 @@
 import hashlib
 import re
 import unicodedata
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date, datetime
 from enum import StrEnum
 
 
@@ -217,3 +217,22 @@ def _segments(lines: list[_Line]) -> list[list[_Line]]:
 
 def _text(lines: list[_Line]) -> str:
     return "\n".join(line.text for line in lines)
+
+
+def edition_in_force(
+    editions: Iterable[RuleEdition], season: int, race_start: datetime
+) -> RuleEdition | None:
+    """The edition of the race's own season published last on or before the race's day, since
+    the next season's first issue comes out during this one (ADR 0024); None before the season's
+    first issue."""
+    race_day = race_start.astimezone(UTC).date()
+    published = (e for e in editions if e.season == season and e.issue_date <= race_day)
+    return max(published, key=_publication_order, default=None)
+
+
+def latest_edition(editions: Iterable[RuleEdition], season: int) -> RuleEdition | None:
+    return max((e for e in editions if e.season == season), key=_publication_order, default=None)
+
+
+def _publication_order(edition: RuleEdition) -> tuple[date, int, int]:
+    return edition.issue_date, edition.issue, edition.revision

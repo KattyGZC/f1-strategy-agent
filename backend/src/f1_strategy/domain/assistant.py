@@ -5,6 +5,7 @@ Only a source recorded in the answer's ledger can be cited (ADR 0021).
 """
 
 import hashlib
+import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -12,9 +13,13 @@ from decimal import Decimal
 from enum import StrEnum
 
 from f1_strategy.domain.clean import Weather
+from f1_strategy.domain.rules import RuleChunk, RuleEdition
 from f1_strategy.domain.strategy import NotModelled, StrategyResult, StrategyStint
 
 SIMULATION_ID_HEX_DIGITS = 12
+ELLIPSIS = "…"
+# The word a cut ends inside, with the blanks before it.
+_CUT_WORD = re.compile(r"\s+\S*\Z")
 
 
 class ToolName(StrEnum):
@@ -74,6 +79,7 @@ class AnswerError(StrEnum):
 class SourceKind(StrEnum):
     ROW = "row"
     SIMULATION = "simulation"
+    ARTICLE = "article"
 
 
 class RowTable(StrEnum):
@@ -116,7 +122,46 @@ class SimulationSource:
     not_modelled: tuple[NotModelled, ...]
 
 
-type Source = RowSource | SimulationSource
+@dataclass(frozen=True)
+class ArticleSource:
+    """A rule of one edition as the search returned it: the API shows an excerpt and links the
+    FIA's own PDF at its page, never the full text (ADR 0024)."""
+
+    edition: RuleEdition
+    number: str
+    part: int
+    title: str
+    page: int
+    excerpt: str
+
+    @property
+    def url(self) -> str:
+        return f"{self.edition.url}#page={self.page}"
+
+
+type Source = RowSource | SimulationSource | ArticleSource
+
+
+def article_source(edition: RuleEdition, chunk: RuleChunk, excerpt_max_chars: int) -> ArticleSource:
+    return ArticleSource(
+        edition=edition,
+        number=chunk.number,
+        part=chunk.part,
+        title=chunk.title,
+        page=chunk.page,
+        excerpt=excerpt(chunk.text, excerpt_max_chars),
+    )
+
+
+def excerpt(text: str, max_chars: int) -> str:
+    """The text whole when it fits; otherwise the whole words that fit and an ellipsis, or a
+    cut word when the first one alone does not fit."""
+    if len(text) <= max_chars:
+        return text
+    head = text[: max_chars - len(ELLIPSIS)]
+    if not text[len(head)].isspace():
+        head = _CUT_WORD.sub("", head) or head
+    return head.rstrip() + ELLIPSIS
 
 
 @dataclass(frozen=True)
@@ -162,6 +207,8 @@ def source_id(source: Source) -> str:
     """The id a tool result block carries, and the model's citations name. A simulation is
     named by its request, so the same request in one answer is one source: the simulator is
     deterministic, and its answer is the same."""
+    if isinstance(source, ArticleSource):
+        return ":".join((SourceKind.ARTICLE, source.edition.key, source.number, str(source.part)))
     if isinstance(source, SimulationSource):
         return f"{SourceKind.SIMULATION}:{_request_digest(source)}"
     parts = (str(source.session_key), *(_key_part(value) for value in source.key.values()))
