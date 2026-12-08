@@ -28,7 +28,19 @@ API_VALUES: dict[str, object] = {
     "assistant_answer_timeout_s": 60,
     "assistant_max_tool_rounds": 6,
     "assistant_tool_max_rows": 60,
+    "voyage_api_key": "",
+    "voyage_base_url": "https://voyage.test/v1",
+    "voyage_requests_per_minute": 60,
+    "voyage_backoff_base_s": 2,
+    "embedding_model": "voyage-4",
+    "embedding_dimension": 1024,
+    "rules_query_timeout_s": 10,
+    "rules_query_max_attempts": 2,
+    "rules_top_k": 5,
+    "rules_min_score": 0.4,
+    "rules_excerpt_max_chars": 600,
 }
+KEYS = {"anthropic_api_key": "sk-test", "voyage_api_key": "pa-test"}
 
 
 def api_settings(**overrides: object) -> ApiSettings:
@@ -39,24 +51,41 @@ def test_a_disabled_assistant_needs_no_key() -> None:
     assert api_settings().anthropic_api_key.get_secret_value() == ""
 
 
-def test_an_enabled_assistant_needs_its_key() -> None:
-    with pytest.raises(ValidationError, match="ANTHROPIC_API_KEY is required"):
-        api_settings(assistant_enabled=True)
+@pytest.mark.parametrize(
+    ("missing", "name"),
+    [("anthropic_api_key", "ANTHROPIC_API_KEY"), ("voyage_api_key", "VOYAGE_API_KEY")],
+)
+def test_an_enabled_assistant_needs_each_of_its_keys(missing: str, name: str) -> None:
+    with pytest.raises(ValidationError, match=f"{name} is required when ASSISTANT_ENABLED"):
+        api_settings(assistant_enabled=True, **{**KEYS, missing: ""})
 
 
-def test_an_enabled_assistant_with_its_key_is_valid() -> None:
-    settings = api_settings(assistant_enabled=True, anthropic_api_key="sk-test")
+def test_an_enabled_assistant_with_its_keys_is_valid() -> None:
+    settings = api_settings(assistant_enabled=True, **KEYS)
 
     assert settings.anthropic_api_key.get_secret_value() == "sk-test"
+    assert settings.voyage_api_key.get_secret_value() == "pa-test"
 
 
-@pytest.mark.parametrize("model_timeout_s", [60, 75])
-def test_a_model_timeout_not_below_the_answers_is_refused(model_timeout_s: float) -> None:
-    with pytest.raises(ValidationError, match="ASSISTANT_MODEL_TIMEOUT_S must be below"):
-        api_settings(assistant_model_timeout_s=model_timeout_s)
+@pytest.mark.parametrize(
+    ("setting", "name"),
+    [
+        ("assistant_model_timeout_s", "ASSISTANT_MODEL_TIMEOUT_S"),
+        ("rules_query_timeout_s", "RULES_QUERY_TIMEOUT_S"),
+    ],
+)
+@pytest.mark.parametrize("timeout_s", [60, 75])
+def test_a_timeout_not_below_the_answers_is_refused(
+    setting: str, name: str, timeout_s: float
+) -> None:
+    with pytest.raises(ValidationError, match=f"{name} must be below ASSISTANT_ANSWER_TIMEOUT_S"):
+        api_settings(**{setting: timeout_s})
 
 
-def test_the_key_never_shows_in_the_settings_repr() -> None:
-    settings = api_settings(assistant_enabled=True, anthropic_api_key="sk-secret")
+def test_the_keys_never_show_in_the_settings_repr() -> None:
+    settings = api_settings(
+        assistant_enabled=True, anthropic_api_key="sk-secret", voyage_api_key="pa-secret"
+    )
 
     assert "sk-secret" not in repr(settings)
+    assert "pa-secret" not in repr(settings)

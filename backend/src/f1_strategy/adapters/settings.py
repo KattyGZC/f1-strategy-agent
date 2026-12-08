@@ -19,7 +19,19 @@ class PostgresSettings(BaseSettings):
     postgres_connect_timeout_s: int = Field(gt=0)
 
 
-class Settings(PostgresSettings):
+class VoyageSettings(BaseSettings):
+    """What `make embed` and the API's search of the regulations share: the same model must
+    embed the chunks and the questions (ADR 0024)."""
+
+    voyage_api_key: SecretStr
+    voyage_base_url: HttpUrl
+    voyage_requests_per_minute: int = Field(gt=0)
+    voyage_backoff_base_s: float = Field(gt=0)
+    embedding_model: str = Field(min_length=1)
+    embedding_dimension: int = Field(gt=0)
+
+
+class Settings(PostgresSettings, VoyageSettings):
     mongo_uri: SecretStr
     mongo_database: str = Field(min_length=1)
     openf1_base_url: HttpUrl
@@ -37,18 +49,12 @@ class Settings(PostgresSettings):
     transform_max_concurrency: int = Field(gt=0)
     transform_max_attempts: int = Field(gt=0)
     transform_backoff_base_s: float = Field(gt=0)
-    voyage_api_key: SecretStr
-    voyage_base_url: HttpUrl
-    voyage_requests_per_minute: int = Field(gt=0)
     voyage_max_attempts: int = Field(gt=0)
-    voyage_backoff_base_s: float = Field(gt=0)
     voyage_timeout_s: float = Field(gt=0)
-    embedding_model: str = Field(min_length=1)
-    embedding_dimension: int = Field(gt=0)
     embedding_batch_size: int = Field(gt=0, le=MAX_TEXTS_PER_REQUEST)
 
 
-class ApiSettings(PostgresSettings):
+class ApiSettings(PostgresSettings, VoyageSettings):
     log_level: LogLevel
     readiness_timeout_s: float = Field(gt=0)
     postgres_pool_size: int = Field(gt=0)
@@ -71,13 +77,29 @@ class ApiSettings(PostgresSettings):
     assistant_answer_timeout_s: float = Field(gt=0)
     assistant_max_tool_rounds: int = Field(gt=0)
     assistant_tool_max_rows: int = Field(gt=0)
+    rules_query_timeout_s: float = Field(gt=0)
+    rules_query_max_attempts: int = Field(gt=0)
+    rules_top_k: int = Field(gt=0)
+    rules_min_score: float = Field(ge=-1, le=1)
+    rules_excerpt_max_chars: int = Field(gt=1)
 
     @model_validator(mode="after")
     def _assistant_can_run(self) -> Self:
-        """A model call that outlives the answer would end it as a timeout instead of with the
-        model's own code (ADR 0021); the key is required only by an enabled assistant."""
-        if self.assistant_model_timeout_s >= self.assistant_answer_timeout_s:
-            raise ValueError("ASSISTANT_MODEL_TIMEOUT_S must be below ASSISTANT_ANSWER_TIMEOUT_S")
-        if self.assistant_enabled and not self.anthropic_api_key.get_secret_value():
-            raise ValueError("ANTHROPIC_API_KEY is required when ASSISTANT_ENABLED is true")
+        """A model call or a question's embedding that outlives the answer would end it as a
+        timeout instead of with its own code (ADR 0021); the keys are required only by an
+        enabled assistant."""
+        for name, timeout_s in (
+            ("ASSISTANT_MODEL_TIMEOUT_S", self.assistant_model_timeout_s),
+            ("RULES_QUERY_TIMEOUT_S", self.rules_query_timeout_s),
+        ):
+            if timeout_s >= self.assistant_answer_timeout_s:
+                raise ValueError(f"{name} must be below ASSISTANT_ANSWER_TIMEOUT_S")
+        if not self.assistant_enabled:
+            return self
+        for name, key in (
+            ("ANTHROPIC_API_KEY", self.anthropic_api_key),
+            ("VOYAGE_API_KEY", self.voyage_api_key),
+        ):
+            if not key.get_secret_value():
+                raise ValueError(f"{name} is required when ASSISTANT_ENABLED is true")
         return self

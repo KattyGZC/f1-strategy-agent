@@ -5,7 +5,7 @@ the clean store and returns each row as a citable block whose source holds the r
 runs the simulator's own use case and returns its answer as one citable block."""
 
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
 from typing import Self
 
@@ -26,6 +26,8 @@ from f1_strategy.adapters.clean_store import (
     RaceHeader,
     RaceListing,
 )
+from f1_strategy.adapters.embeddings import VoyageError
+from f1_strategy.adapters.rule_store import PostgresRuleIndex
 from f1_strategy.adapters.simulation_bodies import SimulationRequest
 from f1_strategy.application.assistant import (
     Declined,
@@ -33,10 +35,13 @@ from f1_strategy.application.assistant import (
     Found,
     Rejected,
     ResultBlock,
+    ToolFailedError,
     ToolSpec,
 )
+from f1_strategy.application.embedding import EmbeddingModel, QueryEmbedder
 from f1_strategy.application.simulation import RaceNotCalibratedError, SimulateStrategies
 from f1_strategy.domain.assistant import (
+    ArticleSource,
     DeclineReason,
     RowKey,
     RowSource,
@@ -44,9 +49,11 @@ from f1_strategy.domain.assistant import (
     RowValue,
     SimulationSource,
     ToolName,
+    article_source,
     spaced_readings,
 )
 from f1_strategy.domain.clean import CleanRow, DriverSession, RaceControlCategory, SessionResult
+from f1_strategy.domain.rules import RuleChunk, RuleEdition, edition_in_force, latest_edition
 from f1_strategy.domain.strategy import (
     DriverNotCalibratedError,
     Simulated,
@@ -57,6 +64,7 @@ from f1_strategy.domain.strategy import Rejected as StrategyRejected
 
 FIRST_SEASON = 1950
 RACE_NAME_MAX_CHARS = 100
+RULES_QUERY_MAX_CHARS = 200
 DRIVER_COLUMNS = ("name_acronym", "full_name", "team_name")
 # The weather of a race is read one reading every 10 minutes, at most 30 (ADR 0023).
 WEATHER_READING_GAP = timedelta(minutes=10)
@@ -339,6 +347,98 @@ class SimulateStrategiesTool:
         return Found((_simulation_block(source),), 0)
 
 
+class SearchRulesInput(BaseModel):
+    """Exactly one of `session_key` (the edition in force at that race) or `season` (its latest
+    edition); the tool says so when both or neither are given."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    query: str = Field(min_length=1, max_length=RULES_QUERY_MAX_CHARS)
+    session_key: PositiveInt | None = None
+    season: int | None = Field(default=None, ge=FIRST_SEASON)
+
+
+@dataclass(frozen=True)
+class RulesSearch:
+    model: EmbeddingModel
+    top_k: int
+    min_score: float
+    excerpt_max_chars: int
+
+
+class EditionNotEmbeddedError(RuntimeError):
+    def __init__(self, edition: RuleEdition) -> None:
+        super().__init__(
+            f"edition {edition.key} has no embedded chunk; run make embed YEAR={edition.season}"
+        )
+
+
+class SearchRules:
+    def __init__(
+        self,
+        facts: PostgresRaceFacts,
+        index: PostgresRuleIndex,
+        embedder: QueryEmbedder,
+        manifest: Sequence[RuleEdition],
+        search: RulesSearch,
+    ) -> None:
+        self._facts = facts
+        self._index = index
+        self._embedder = embedder
+        self._manifest = manifest
+        self._search = search
+
+    @property
+    def spec(self) -> ToolSpec:
+        return ToolSpec(ToolName.SEARCH_RULES, SearchRulesInput.model_json_schema())
+
+    async def run(self, arguments: Mapping[str, object]) -> Found | Empty | Rejected:
+        """An edition in force that was never embedded is a broken install, not a tool failure."""
+        request = _parse(SearchRulesInput, arguments)
+        if isinstance(request, Rejected):
+            return request
+        edition = await self._edition(request)
+        if not isinstance(edition, RuleEdition):
+            return edition
+        try:
+            query = await self._embedder.embed_query(request.query)
+        except VoyageError as error:
+            raise ToolFailedError(str(error)) from error
+        search = self._search
+        scored = await self._index.search(edition.key, search.model, query, search.top_k)
+        if not scored:
+            raise EditionNotEmbeddedError(edition)
+        passing = [one.chunk for one in scored if one.score >= search.min_score]
+        if not passing:
+            return Empty(f"no article of {_edition_name(edition)} matches the query")
+        blocks = tuple(
+            _article_block(article_source(edition, chunk, search.excerpt_max_chars), chunk)
+            for chunk in passing
+        )
+        return Found(blocks, 0)
+
+    async def _edition(self, request: SearchRulesInput) -> RuleEdition | Empty | Rejected:
+        match request.session_key, request.season:
+            case int() as session_key, None:
+                race = await self._facts.race(session_key)
+                if race is None:
+                    return _not_loaded(session_key)
+                in_force = edition_in_force(self._manifest, race.year, race.date_start)
+                if in_force is None:
+                    return Empty(
+                        f"no edition of the {race.year} regulations was published before"
+                        f" session_key {session_key}"
+                    )
+                return in_force
+            case None, int() as season:
+                latest = latest_edition(self._manifest, season)
+                if latest is None:
+                    return Empty(f"the regulations of {season} are not held")
+                return latest
+            case _:
+                return Rejected("give exactly one of session_key or season")
+
+
 class DeclineQuestion:
     @property
     def spec(self) -> ToolSpec:
@@ -413,6 +513,20 @@ def _classified_order(result: SessionResult) -> tuple[bool, int, int]:
     if result.position is None:
         return True, 0, result.driver_number
     return False, result.position, result.driver_number
+
+
+def _article_block(source: ArticleSource, chunk: RuleChunk) -> ResultBlock:
+    """The model reads the rule whole; the panel shows the source's excerpt."""
+    title = f"{_edition_name(source.edition)}, article {source.number} {source.title}"
+    return ResultBlock(source, title, chunk.text)
+
+
+def _edition_name(edition: RuleEdition) -> str:
+    revision = f" V{edition.revision}" if edition.revision > 1 else ""
+    return (
+        f"the {edition.season} Sporting Regulations, Issue {edition.issue}{revision}"
+        f" of {edition.issue_date.isoformat()}"
+    )
 
 
 def _capped(sources: Sequence[RowSource], max_rows: int) -> Found:

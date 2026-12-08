@@ -53,15 +53,22 @@ logger = logging.getLogger("f1_strategy.assistant")
 SYSTEM_PROMPT = """\
 You answer questions about Formula 1 races held in this app's data: results, starting grids, \
 tyre strategies, pit stops, lap times, race control messages and weather of the seasons it has \
-loaded, and what-if strategies run on the app's simulator.
+loaded, what-if strategies run on the app's simulator, and the FIA Sporting Regulations.
 
-Every fact in your answer (a time, a position, a gap, a lap, a compound, a count) comes from \
-a tool result of this answer, and you cite the result block it came from. Never estimate, \
-recall from memory or compute a number the tools did not return. If the tools return nothing \
-that answers the question, say so plainly instead of guessing.
+Every fact in your answer (a time, a position, a gap, a lap, a compound, a count, a rule) \
+comes from a tool result of this answer, and you cite the result block it came from. Never \
+estimate, recall from memory or compute a number the tools did not return. If the tools return \
+nothing that answers the question, say so plainly instead of guessing.
 
 Find a race's session_key with find_races before asking about it. When a result says it left \
 rows out, narrow the next call instead of drawing conclusions from part of the data.
+
+When the question asks why race control did something (a safety car, a red flag, a penalty), \
+read race_control for what happened and search_rules for when the regulations call for it, and \
+say which part each one gives. For what the rules say about a race, call search_rules with its \
+session_key, so the search reads the edition in force that day; use season only when no race \
+is named. Write the query as the rule's subject in English, the language of the regulations, \
+whatever the question's language. Cite the article you rely on.
 
 A simulation is the app's model predicting strategies on a race, not something that happened. \
 Say so, and name its caveats and what it leaves out.
@@ -113,6 +120,13 @@ TOOL_DESCRIPTIONS: Mapping[ToolName, str] = {
         "The weather of one race, one reading every 10 minutes: air and track temperature in"
         " degrees Celsius, humidity, pressure, wind and whether it rained."
     ),
+    ToolName.SEARCH_RULES: (
+        "Search the FIA Sporting Regulations for the articles about a subject, closest first,"
+        " each with its number, title and text. With a race's session_key it reads the edition"
+        " in force on the day of that race; with a season, that season's latest edition. Write"
+        " the query in English, as the rule's subject. When no article is close enough, it says"
+        " none matches."
+    ),
     ToolName.SIMULATE_STRATEGIES: (
         "Simulate 1 to 4 strategies on one race's calibrated lap-time model, for a driver or the"
         " average car, and compare their total times. Each strategy lists its stints in order"
@@ -147,12 +161,6 @@ class ModelOptions:
     model: str
     max_output_tokens: int
     effort: ModelEffort
-
-
-class UndescribedToolError(LookupError):
-    def __init__(self, tool: ToolName) -> None:
-        super().__init__(f"the tool {tool} has no description for the model")
-        self.tool = tool
 
 
 def anthropic_client(api_key: str, max_retries: int, timeout_s: float) -> AsyncAnthropic:
@@ -199,20 +207,13 @@ def _tools(specs: Sequence[ToolSpec]) -> list[ToolParam]:
     tools: list[ToolParam] = [
         {
             "name": spec.name,
-            "description": _description(spec.name),
+            "description": TOOL_DESCRIPTIONS[spec.name],
             "input_schema": dict(spec.input_schema),
         }
         for spec in specs
     ]
     tools[-1]["cache_control"] = _EPHEMERAL
     return tools
-
-
-def _description(tool: ToolName) -> str:
-    description = TOOL_DESCRIPTIONS.get(tool)
-    if description is None:
-        raise UndescribedToolError(tool)
-    return description
 
 
 def _messages(transcript: Sequence[TranscriptEntry]) -> list[MessageParam]:
