@@ -75,6 +75,7 @@ Option 3. Every edition in force at a race of the clean model is listed in a com
 - `adapters/embeddings.py` calls Voyage's embeddings endpoint with `httpx2`, validates the response with Pydantic, and owns its rate limit, retries (on 429 and 5xx only) and timeout, as the OpenF1 adapter does.
 - This changes the spec's "through its official Python SDK": the SDK brings nine dependencies, two of them a second and a third HTTP client, for one call.
 - The endpoint and its fields are checked against https://docs.voyageai.com/reference/embeddings-api when the adapter is written.
+- Checked on 2026-12-07 (phase 6 plan T10): up to 1000 texts and, for `voyage-4`, 320K tokens per request; vectors normalized to length 1 (the recorded answer confirms it); the reference does not promise that `data` follows the order of `input`, so the adapter orders it by `index`. `truncation` is sent as false, so a text past the context fails instead of being embedded in part. An account without a payment method is held to 3 requests and 10K tokens per minute, which a season's batches exceed; with one, the 2024 run embedded 2381 chunks of 8 editions in about 2 minutes.
 
 **Race facts are not embedded.** ADR 0002's context and `AGENTS.md` (Model and RAG) name curated race facts with their ids as material that may be embedded. V1 embeds none, since every race fact is a row a tool reaches by its key, and only the regulations need search by meaning. ADR 0002's decision, pgvector as the store, stands.
 

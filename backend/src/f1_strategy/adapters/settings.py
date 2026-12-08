@@ -4,6 +4,7 @@ from typing import Self
 from pydantic import Field, HttpUrl, SecretStr, model_validator
 from pydantic_settings import BaseSettings
 
+from f1_strategy.adapters.embeddings import MAX_TEXTS_PER_REQUEST
 from f1_strategy.adapters.observability import LogLevel
 
 
@@ -36,6 +37,15 @@ class Settings(PostgresSettings):
     transform_max_concurrency: int = Field(gt=0)
     transform_max_attempts: int = Field(gt=0)
     transform_backoff_base_s: float = Field(gt=0)
+    voyage_api_key: SecretStr
+    voyage_base_url: HttpUrl
+    voyage_requests_per_minute: int = Field(gt=0)
+    voyage_max_attempts: int = Field(gt=0)
+    voyage_backoff_base_s: float = Field(gt=0)
+    voyage_timeout_s: float = Field(gt=0)
+    embedding_model: str = Field(min_length=1)
+    embedding_dimension: int = Field(gt=0)
+    embedding_batch_size: int = Field(gt=0, le=MAX_TEXTS_PER_REQUEST)
 
 
 class ApiSettings(PostgresSettings):

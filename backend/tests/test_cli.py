@@ -23,6 +23,7 @@ from f1_strategy.domain.openf1 import (
     season_sessions_request,
 )
 from tests.factories import DRIVERS, RACE_END, SEASON_2024, SEASON_2024_SETTLED, session_row
+from tests.pdf_files import pdf_with_pages
 from tests.postgres import CONNECT_TIMEOUT_S, fresh_database
 from tests.samples import QUALIFYING, RACE, sample
 
@@ -44,6 +45,15 @@ SETTINGS = {
     "TRANSFORM_MAX_CONCURRENCY": "2",
     "TRANSFORM_MAX_ATTEMPTS": "2",
     "TRANSFORM_BACKOFF_BASE_S": "0.01",
+    "VOYAGE_API_KEY": "",
+    "VOYAGE_BASE_URL": "https://voyage.test/v1",
+    "VOYAGE_REQUESTS_PER_MINUTE": "1000",
+    "VOYAGE_MAX_ATTEMPTS": "1",
+    "VOYAGE_BACKOFF_BASE_S": "0.01",
+    "VOYAGE_TIMEOUT_S": "5",
+    "EMBEDDING_MODEL": "voyage-4",
+    "EMBEDDING_DIMENSION": "1024",
+    "EMBEDDING_BATCH_SIZE": "2",
 }
 NO_RESULTS = {"detail": "No results found."}
 SEASON_REQUESTS = 2 + 11 + 10
@@ -419,4 +429,133 @@ def test_rules_of_a_season_the_committed_manifest_does_not_list_exits_1(
     assert exit_code == 1
     assert capsys.readouterr().err == (
         "rules ingestion failed: the rules manifest lists no edition of 2023\n"
+    )
+
+
+EDITION_URL = "https://www.fia.com/sites/default/files/2024_issue_1.pdf"
+EDITION_PDF = pdf_with_pages(
+    (
+        "2024 Formula 1 Sporting Regulations",
+        "(c)2024 FIA Issue 1",
+        "1) SAFETY CAR",
+        "1.1 The safety car will be used to neutralise a race.",
+        "1.2 It will be driven by an experienced circuit driver.",
+        "1.3 It will carry the FIA logo.",
+    ),
+)
+DIMENSION = 1024
+
+
+class Voyage:
+    """Embeds each text as a unit vector; the FIA serves the one edition."""
+
+    def __init__(self, status: int = 200) -> None:
+        self.authorizations: list[str] = []
+        self.batches: list[list[str]] = []
+        self._status = status
+
+    def __call__(self, request: httpx2.Request) -> httpx2.Response:
+        if request.url.host != "voyage.test":
+            return httpx2.Response(200, content=EDITION_PDF)
+        self.authorizations.append(request.headers["authorization"])
+        if self._status != 200:
+            return httpx2.Response(self._status, json={"detail": "Invalid authentication."})
+        body = json.loads(request.content)
+        self.batches.append(body["input"])
+        data = [
+            {"object": "embedding", "embedding": unit(index), "index": index}
+            for index in range(len(body["input"]))
+        ]
+        return httpx2.Response(200, json={"object": "list", "data": data, "model": body["model"]})
+
+
+def unit(position: int) -> list[float]:
+    return [1.0 if index == position else 0.0 for index in range(DIMENSION)]
+
+
+def run_embed(argv: list[str], voyage: Voyage) -> int:
+    return main(argv, transport=httpx2.MockTransport(voyage), clock=lambda: SEASON_2024_SETTLED)
+
+
+@pytest.fixture
+def ingested_edition(tmp_path: Path) -> str:
+    """The edition stored by `rules`; tests that use it also ask for `clean_database`."""
+    manifest = rules_manifest(tmp_path, {EDITION_URL: EDITION_PDF})
+    assert run_embed(["rules", "--year", "2024", "--manifest", manifest], Voyage()) == 0
+    return manifest
+
+
+@pytest.mark.usefixtures("clean_database")
+def test_embed_splits_and_embeds_the_season_then_finds_nothing_to_do(
+    ingested_edition: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("VOYAGE_API_KEY", "pa-test")
+    voyage = Voyage()
+    capsys.readouterr()
+    argv = ["embed", "--year", "2024", "--manifest", ingested_edition]
+
+    exit_codes = [run_embed(argv, voyage), run_embed(argv, voyage)]
+
+    assert exit_codes == [0, 0]
+    assert capsys.readouterr().out.splitlines() == [
+        "embedded 1 editions of the 2024 regulations: 1 split, 3 chunks embedded",
+        "embedded 1 editions of the 2024 regulations: 0 split, 0 chunks embedded",
+    ]
+    assert voyage.authorizations == ["Bearer pa-test", "Bearer pa-test"]
+    assert voyage.batches == [
+        [
+            "SAFETY CAR\nThe safety car will be used to neutralise a race.",
+            "SAFETY CAR\nIt will be driven by an experienced circuit driver.",
+        ],
+        ["SAFETY CAR\nIt will carry the FIA logo."],
+    ]
+
+
+@pytest.mark.usefixtures("clean_database")
+def test_embed_without_a_voyage_key_exits_1_before_any_request(
+    ingested_edition: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    voyage = Voyage()
+    capsys.readouterr()
+
+    exit_code = run_embed(["embed", "--year", "2024", "--manifest", ingested_edition], voyage)
+
+    assert exit_code == 1
+    assert capsys.readouterr().err == (
+        "embedding failed: VOYAGE_API_KEY is required to embed the regulations\n"
+    )
+    assert voyage.authorizations == []
+
+
+@pytest.mark.usefixtures("clean_database")
+def test_embed_exits_1_naming_voyage_s_refusal(
+    ingested_edition: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("VOYAGE_API_KEY", "pa-revoked")
+    capsys.readouterr()
+
+    exit_code = run_embed(
+        ["embed", "--year", "2024", "--manifest", ingested_edition], Voyage(status=401)
+    )
+
+    assert exit_code == 1
+    assert capsys.readouterr().err == (
+        'embedding failed: POST /embeddings -> 401 {"detail":"Invalid authentication."}\n'
+    )
+
+
+@pytest.mark.usefixtures("clean_database")
+def test_embed_of_an_edition_not_ingested_exits_1_naming_the_command(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("VOYAGE_API_KEY", "pa-test")
+    manifest = rules_manifest(tmp_path, {EDITION_URL: EDITION_PDF})
+
+    exit_code = run_embed(["embed", "--year", "2024", "--manifest", manifest], Voyage())
+
+    assert exit_code == 1
+    assert capsys.readouterr().err == (
+        "embedding failed: edition 2024:sporting:1:1 is not stored; run make ingest-rules first\n"
     )
