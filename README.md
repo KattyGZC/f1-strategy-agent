@@ -47,7 +47,7 @@ Phase 5, the simulator:
 
 - **The assistant screen**, the Assistant tab (`#/assistant`): the suggested questions, which ask at a tap, and a question box that holds the API's length limit, with one line saying the question is sent to the model providers and stored nowhere. The answer shows the tools it ran as steps while they run, then streams its prose as paragraphs, bullet lines and bold, read by the frontend's own parser and never rendered as HTML, so a link or markup the model writes stays plain text ([ADR 0022](docs/adr/0022-the-assistants-threat-model-and-budget.md)). Each citation opens a panel with the row it names, under the clean model's column names, or with the simulation it names: the strategies asked for and the simulator's answer, as the Simulator tab shows it. An answer that ends early shows its message and request id; a refused question shows why. While the assistant is disabled or paused, the tab says so.
 
-- **The FIA Sporting Regulations, kept per edition** ([ADR 0024](docs/adr/0024-regulations-by-edition-embedded-in-pgvector.md)): a committed manifest lists every edition of 2024 to 2026 (2026's Section B) with its issue, revision, issue date, URL on fia.com and SHA-256, and `make ingest-rules` stores each PDF in MongoDB as received. The assistant does not search them yet.
+- **The FIA Sporting Regulations, kept per edition** ([ADR 0024](docs/adr/0024-regulations-by-edition-embedded-in-pgvector.md)): a committed manifest lists every edition of 2024 to 2026 (2026's Section B) with its issue, revision, issue date, URL on fia.com and SHA-256, and `make ingest-rules` stores each PDF in MongoDB as received. `make embed` splits each stored edition into its numbered rules and embeds them with Voyage AI's `voyage-4` into pgvector; a rerun embeds only the chunks that changed. The assistant does not search them yet.
 
 ## Run it locally
 
@@ -58,7 +58,7 @@ cp .env.example .env
 make up
 ```
 
-Open http://localhost:8080; the replay screen lists the sessions loaded with `make transform` (below), and the Simulator tab the races calibrated with `make calibrate`. `make down` stops the stack. `make up` also brings the PostgreSQL schema to the latest migration; `make migrate` does only that. A `.env` copied before phase 2 needs the new `POSTGRES_CONNECT_TIMEOUT_S` and `TRANSFORM_*` lines from `.env.example`, and one copied before phase 3 the `POSTGRES_POOL_SIZE`, `REDIS_*` and `REPLAY_*` lines, `REPLAY_APPEND_BATCH` included; one copied before phase 5 needs `LOG_LEVEL` and `READINESS_TIMEOUT_S`, and one copied before phase 6 the `ASSISTANT_*` and `FIA_*` lines and `ANTHROPIC_API_KEY`.
+Open http://localhost:8080; the replay screen lists the sessions loaded with `make transform` (below), and the Simulator tab the races calibrated with `make calibrate`. `make down` stops the stack. `make up` also brings the PostgreSQL schema to the latest migration; `make migrate` does only that. A `.env` copied before phase 2 needs the new `POSTGRES_CONNECT_TIMEOUT_S` and `TRANSFORM_*` lines from `.env.example`, and one copied before phase 3 the `POSTGRES_POOL_SIZE`, `REDIS_*` and `REPLAY_*` lines, `REPLAY_APPEND_BATCH` included; one copied before phase 5 needs `LOG_LEVEL` and `READINESS_TIMEOUT_S`, and one copied before phase 6 the `ASSISTANT_*` and `FIA_*` lines and `ANTHROPIC_API_KEY`, and the `VOYAGE_*` and `EMBEDDING_*` lines.
 
 Ingest raw data while the stack is up:
 
@@ -67,9 +67,12 @@ make ingest YEAR=2026              # settled Race and Qualifying sessions, about
 make ingest-telemetry              # car_data and location of the latest settled Grand Prix
 make ingest-telemetry SESSION=9472 # or of another session (2024 Bahrain race); either replaces the stored telemetry
 make ingest-rules YEAR=2024        # the editions of a season's FIA Sporting Regulations in the manifest, 2024 to 2026
+make embed YEAR=2024               # split and embed those editions with Voyage AI, about 2 minutes per season
 ```
 
 If a run fails, it exits with code 1 and one line naming the request that failed. Run the same command again: what was stored is skipped and the run continues from there. An edition whose download does not match the manifest's SHA-256 fails the run, naming it, and is not stored.
+
+`make embed` needs a `VOYAGE_API_KEY`. Voyage limits an account without a payment method to 3 requests and 10K tokens per minute, which a season's batches exceed, so the run fails with 429 until one is added; the first 200M tokens of `voyage-4` are free either way. A run that stops is resumed by the next.
 
 Load an ingested season into the clean PostgreSQL model:
 

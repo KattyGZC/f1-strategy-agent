@@ -119,10 +119,10 @@ Verification: `make check`, `make mutation`. Files: the migration, the store, th
 
 #### T10. The Voyage adapter
 
-- [ ] `adapters/embeddings.py` calls the embeddings endpoint with `httpx2`, checked against Voyage's API reference when written; `input_type` `document` and `query`, batch limits, its own rate limit, retries on 429 and 5xx only, a timeout.
-- [ ] Tests against recorded responses.
-- [ ] `make embed YEAR=...` in the CLI and the `Makefile`, with the settings `EMBEDDING_MODEL`, `EMBEDDING_DIMENSION` and the batch size, in `.env.example` and the READMEs (moved from T9).
-- [ ] **Ask first:** the first real `make embed YEAR=2024` spends cents.
+- [x] `adapters/embeddings.py` calls the embeddings endpoint with `httpx2`, checked against Voyage's API reference when written; `input_type` `document`, batch limits, its own rate limit, retries on 429 and 5xx only, a timeout. The `query` input type joins in T11, which is the first to embed a question.
+- [x] Tests against recorded responses (`tests/record_voyage.py`).
+- [x] `make embed YEAR=...` in the CLI and the `Makefile`, with the settings `EMBEDDING_MODEL`, `EMBEDDING_DIMENSION` and the batch size, in `.env.example` and the READMEs (moved from T9).
+- [x] **Ask first:** the first real `make embed YEAR=2024` spends cents. Approved 2026-12-07 with a margin of 1.50 USD.
 
 Verification: `make check`, then `make embed YEAR=2024` twice, the second embedding nothing. Files: the adapter, its test, settings, the CLI, the `Makefile`, the READMEs. Size M. Depends on T9.
 
