@@ -10,9 +10,11 @@ from f1_strategy.adapters.clean_store import (
     PostgresCleanStore,
     connection_pool,
 )
+from f1_strategy.adapters.embeddings import VoyageEmbedder, VoyageError
 from f1_strategy.adapters.fia import FiaClient, FiaError
 from f1_strategy.adapters.http_client import HttpClient, HttpTransport, http_client
 from f1_strategy.adapters.openf1 import OpenF1Client, OpenF1Error
+from f1_strategy.adapters.pdf_text import PdfTextError, StoredEditionPages
 from f1_strategy.adapters.rate_limit import RateLimit, SlidingWindowRateLimiter
 from f1_strategy.adapters.raw_store import (
     MongoClient,
@@ -20,6 +22,7 @@ from f1_strategy.adapters.raw_store import (
     MongoRuleEditionStore,
     mongo_client,
 )
+from f1_strategy.adapters.rule_store import PostgresRuleIndex
 from f1_strategy.adapters.rules_manifest import (
     RULES_MANIFEST,
     RulesManifestError,
@@ -31,6 +34,14 @@ from f1_strategy.application.calibration import (
     CalibrationOutcome,
     CalibrationReport,
     SeasonNotTransformedError,
+)
+from f1_strategy.application.embedding import (
+    EditionNotIngestedError,
+    EmbeddingModel,
+    EmbeddingPolicy,
+    EmbeddingReport,
+    EmbeddingShapeError,
+    EmbedRules,
 )
 from f1_strategy.application.ingestion import (
     IngestionReport,
@@ -58,6 +69,12 @@ from f1_strategy.application.transform import (
 from f1_strategy.domain.clean import CleanDataError
 from f1_strategy.domain.openf1 import OpenF1PayloadError, SessionType
 from f1_strategy.domain.retry import RetryPolicy
+from f1_strategy.domain.rules import CHUNKER_VERSION, RulesFormatError
+
+
+class MissingSecretError(LookupError):
+    pass
+
 
 SECOND_S = 1.0
 MINUTE_S = 60.0
@@ -74,6 +91,12 @@ EXPECTED_FAILURES = (
     RulesManifestError,
     NoEditionsError,
     EditionHashMismatchError,
+    MissingSecretError,
+    VoyageError,
+    EditionNotIngestedError,
+    EmbeddingShapeError,
+    RulesFormatError,
+    PdfTextError,
 )
 
 type Clock = Callable[[], datetime]
@@ -141,6 +164,14 @@ def _parser() -> argparse.ArgumentParser:
         "--manifest", type=Path, default=RULES_MANIFEST, help="default: the committed manifest"
     )
     rules.set_defaults(command=_ingest_rules, failure="rules ingestion")
+    embed = commands.add_parser(
+        "embed", help="split and embed the stored editions of a season's regulations"
+    )
+    embed.add_argument("--year", type=int, required=True)
+    embed.add_argument(
+        "--manifest", type=Path, default=RULES_MANIFEST, help="default: the committed manifest"
+    )
+    embed.set_defaults(command=_embed, failure="embedding")
     return parser
 
 
@@ -241,6 +272,47 @@ async def _ingest_rules(
     return 0
 
 
+async def _embed(
+    args: argparse.Namespace,
+    settings: Settings,
+    transport: HttpTransport | None,
+    _clock: Clock,
+) -> int:
+    key = settings.voyage_api_key.get_secret_value()
+    if not key:
+        raise MissingSecretError("VOYAGE_API_KEY is required to embed the regulations")
+    manifest = await asyncio.to_thread(load_rules_manifest, args.manifest)
+    model = EmbeddingModel(settings.embedding_model, settings.embedding_dimension)
+    pool = connection_pool(
+        settings.postgres_uri.get_secret_value(),
+        max_size=1,
+        connect_timeout_s=settings.postgres_connect_timeout_s,
+    )
+    voyage = http_client(
+        settings.voyage_timeout_s,
+        transport,
+        str(settings.voyage_base_url),
+        headers={"Authorization": f"Bearer {key}"},
+    )
+    async with _mongo(settings) as mongo, pool, voyage as http:
+        embed = EmbedRules(
+            StoredEditionPages(MongoRuleEditionStore(mongo, settings.mongo_database)),
+            PostgresRuleIndex(pool),
+            _embedder(http, settings, model),
+            manifest,
+            EmbeddingPolicy(model, CHUNKER_VERSION, settings.embedding_batch_size),
+        )
+        report = await embed(args.year)
+    print(_embedding_summary(args.year, report))
+    return 0
+
+
+def _embedder(http: HttpClient, settings: Settings, model: EmbeddingModel) -> VoyageEmbedder:
+    limiter = SlidingWindowRateLimiter([RateLimit(settings.voyage_requests_per_minute, MINUTE_S)])
+    retry = RetryPolicy(settings.voyage_max_attempts, settings.voyage_backoff_base_s)
+    return VoyageEmbedder(http, limiter, retry, model)
+
+
 def _mongo(settings: Settings) -> MongoClient:
     return mongo_client(settings.mongo_uri.get_secret_value())
 
@@ -310,6 +382,13 @@ def _rules_summary(year: int, report: RulesIngestionReport) -> str:
     return (
         f"ingested {report.editions} editions of the {year} regulations: "
         f"{report.fetched} fetched, {report.already_stored} already stored"
+    )
+
+
+def _embedding_summary(year: int, report: EmbeddingReport) -> str:
+    return (
+        f"embedded {len(report.editions)} editions of the {year} regulations: "
+        f"{report.split} split, {report.embedded} chunks embedded"
     )
 
 
