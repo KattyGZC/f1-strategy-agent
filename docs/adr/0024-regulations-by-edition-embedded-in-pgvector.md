@@ -70,6 +70,11 @@ Option 3. Every edition in force at a race of the clean model is listed in a com
 - `make embed YEAR=...` is a reconciling sweep, like transform and calibrate: a chunk is embedded again only when its content hash, `EMBEDDING_MODEL`, `EMBEDDING_DIMENSION` or `CHUNKER_VERSION` changes. An edition is split again only when its manifest entry or `CHUNKER_VERSION` changed; a chunk whose content hash is unchanged keeps its vector through the new split. Vectors are saved per batch, guarded by the hash they were computed from, so a run that stops is resumed by the next, and a vector further than 1e-3 from length 1 is refused.
 - Chunks are sent with `input_type` `document` and questions with `query`, within the documented batch limits.
 - `search_rules` ranks the chunks of one edition by distance and keeps those whose score passes `RULES_MIN_SCORE`. That threshold is tuned on the golden questions. When none passes, the tool answers that no article matches, and the model says so (success criterion 6).
+- How the search runs (added 2026-12-07, phase 6 plan T11):
+  - The edition is chosen from the committed manifest, not from the editions stored, so an edition in force that was never embedded is not replaced in silence by an earlier one: it ends the answer with an internal error that names `make embed`.
+  - Within the edition the ranking is exact, ties by number and part: an approximate index scan filtered to one edition can return fewer than `RULES_TOP_K` rows, since pgvector applies the filter after the index scan. The HNSW index stays for a search across editions.
+  - `RULES_MIN_SCORE` starts at 0.40. On 2024 Issue 7, 9 relevant questions in English and Spanish scored their best article 0.51 to 0.67 (the right article first in each), and 5 unrelated ones 0.20 to 0.33.
+  - The model writes the query in English, the regulations' language, whatever the question's.
 
 **Voyage over HTTP, not its SDK.**
 - `adapters/embeddings.py` calls Voyage's embeddings endpoint with `httpx2`, validates the response with Pydantic, and owns its rate limit, retries (on 429 and 5xx only) and timeout, as the OpenF1 adapter does.

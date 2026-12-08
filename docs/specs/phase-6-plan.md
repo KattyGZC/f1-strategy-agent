@@ -128,10 +128,10 @@ Verification: `make check`, then `make embed YEAR=2024` twice, the second embedd
 
 #### T11. `search_rules`
 
-- [ ] The edition in force at a race as a pure function: the race's own season, latest date on or before `date_start`, ties by issue then revision; none before the season's first issue.
-- [ ] Ranking by distance in one edition, `RULES_MIN_SCORE`, `RULES_TOP_K`; nothing passing means the tool says no article matches.
-- [ ] The `article` source with an excerpt capped by `RULES_EXCERPT_MAX_CHARS` and the FIA's URL at `#page=N`; the panel shows it.
-- [ ] Tests: next season's issue published during this one is not chosen, the two issues of 2024's Issue 6, an empty retrieval.
+- [x] The edition in force at a race as a pure function: the race's own season, latest date on or before `date_start`, ties by issue then revision; none before the season's first issue.
+- [x] Ranking by distance in one edition, `RULES_MIN_SCORE`, `RULES_TOP_K`; nothing passing means the tool says no article matches. Approved 2026-12-07: `RULES_MIN_SCORE` 0.40, and the question's embedding bounded by `RULES_QUERY_TIMEOUT_S` (10) and `RULES_QUERY_MAX_ATTEMPTS` (2).
+- [x] The `article` source with an excerpt capped by `RULES_EXCERPT_MAX_CHARS` and the FIA's URL at `#page=N`; the panel shows it.
+- [x] Tests: next season's issue published during this one is not chosen, the two issues of 2024's Issue 6, an empty retrieval.
 
 Verification: `make check`, `make mutation`. Files: `domain/rules.py`, the tools module, the panel, tests. Size M. Depends on T1, T5, T10.
 
