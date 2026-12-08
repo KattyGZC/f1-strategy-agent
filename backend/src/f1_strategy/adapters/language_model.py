@@ -38,7 +38,6 @@ from f1_strategy.application.assistant import (
     SpendLimitReachedError,
     StopReason,
     TextDelta,
-    TokenUsage,
     ToolCall,
     ToolReply,
     ToolSpec,
@@ -47,6 +46,7 @@ from f1_strategy.application.assistant import (
 )
 from f1_strategy.application.logs import log_fields
 from f1_strategy.domain.assistant import ToolName, source_id
+from f1_strategy.domain.budget import TokenUsage
 
 logger = logging.getLogger("f1_strategy.assistant")
 

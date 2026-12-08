@@ -138,6 +138,7 @@ pytest_add_cli_args_test_selection = [
     "tests/test_assistant.py",
     "tests/test_calibration.py",
     "tests/test_domain_assistant.py",
+    "tests/test_domain_budget.py",
     "tests/test_domain_clean.py",
     "tests/test_domain_clean_laps.py",
     "tests/test_domain_golden_races.py",

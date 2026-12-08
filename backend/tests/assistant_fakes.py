@@ -14,7 +14,6 @@ from f1_strategy.application.assistant import (
     Rejected,
     ResultBlock,
     StopReason,
-    TokenUsage,
     ToolCall,
     ToolSpec,
     TranscriptEntry,
@@ -28,6 +27,7 @@ from f1_strategy.domain.assistant import (
     ToolName,
     source_id,
 )
+from f1_strategy.domain.budget import TokenUsage
 
 QUESTION = "How many stops did Norris make at Monza 2024?"
 LIMITS = AnswerLimits(max_tool_rounds=6, answer_timeout_s=60)

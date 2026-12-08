@@ -29,6 +29,7 @@ from f1_strategy.domain.assistant import (
     TextEvent,
     ToolName,
 )
+from f1_strategy.domain.budget import TokenUsage
 
 logger = logging.getLogger("f1_strategy.assistant")
 
@@ -65,14 +66,6 @@ class ToolNotOfferedError(LookupError):
     def __init__(self, tool: ToolName) -> None:
         super().__init__(f"the model called {tool}, which this answer does not offer")
         self.tool = tool
-
-
-@dataclass(frozen=True)
-class TokenUsage:
-    input_tokens: int
-    cache_write_tokens: int
-    cache_read_tokens: int
-    output_tokens: int
 
 
 @dataclass(frozen=True)
