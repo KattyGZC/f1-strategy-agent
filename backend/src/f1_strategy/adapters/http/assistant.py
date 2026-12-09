@@ -4,6 +4,7 @@
 import asyncio
 import logging
 from collections.abc import AsyncIterator, Mapping
+from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
@@ -16,18 +17,24 @@ from pydantic import BaseModel, Field, StringConstraints
 
 from f1_strategy.adapters.assistant_suggestions import SUGGESTIONS, SuggestionId
 from f1_strategy.adapters.http.errors import ERROR_CODE_STATE, INTERNAL_ERROR_DETAIL, request_id
-from f1_strategy.adapters.http.responses import ErrorCode, ErrorResponse, Responses
+from f1_strategy.adapters.http.responses import (
+    AssistantPausedResponse,
+    ErrorCode,
+    ErrorResponse,
+    Responses,
+)
 from f1_strategy.adapters.http.services import (
     AssistantAvailable,
     AssistantDisabledError,
     Services,
 )
-from f1_strategy.adapters.observability import log_fields
 from f1_strategy.adapters.simulation_bodies import (
     StintRequest,
     StrategyResponse,
     strategy_response,
 )
+from f1_strategy.application.budget import Admitted
+from f1_strategy.application.logs import log_fields
 from f1_strategy.domain.assistant import (
     AnswerError,
     AnswerEvent,
@@ -188,17 +195,29 @@ type AnswerEventBody = Annotated[
     Field(discriminator="kind"),
 ]
 
+
+def _json(schema: dict[str, object]) -> dict[str, object]:
+    return {"application/json": {"schema": schema}}
+
+
+def _ref(model: str) -> dict[str, object]:
+    return {"$ref": f"#/components/schemas/{model}"}
+
+
 # An error before the stream starts is JSON; FastAPI would file a response model under the
-# route's media type, so the schema is referenced instead.
+# route's media type, so the schema is referenced instead. The app registers
+# AssistantPausedResponse, which no JSON route answers (`app.EXTRA_SCHEMAS`).
 BEFORE_THE_STREAM: Responses = {
-    status_code: {
-        "description": description,
-        "content": {"application/json": {"schema": {"$ref": f"#/components/schemas/{schema}"}}},
-    }
-    for status_code, description, schema in (
-        (status.HTTP_422_UNPROCESSABLE_CONTENT, "Invalid Request", "InvalidRequestResponse"),
-        (status.HTTP_503_SERVICE_UNAVAILABLE, "Unavailable", ErrorResponse.__name__),
-    )
+    status.HTTP_422_UNPROCESSABLE_CONTENT: {
+        "description": "Invalid Request",
+        "content": _json(_ref("InvalidRequestResponse")),
+    },
+    status.HTTP_503_SERVICE_UNAVAILABLE: {
+        "description": "Unavailable",
+        "content": _json(
+            {"anyOf": [_ref(AssistantPausedResponse.__name__), _ref(ErrorResponse.__name__)]}
+        ),
+    },
 }
 
 
@@ -211,9 +230,10 @@ async def read_assistant(services: Services) -> AssistantResponse:
     ]
     assistant = services.assistant
     if isinstance(assistant, AssistantAvailable):
+        paused = await assistant.answers.paused()
         return AssistantResponse(
-            state=AssistantState.AVAILABLE,
-            resumes_at=None,
+            state=AssistantState.AVAILABLE if paused is None else AssistantState.PAUSED,
+            resumes_at=None if paused is None else paused.resumes_at,
             question_max_chars=assistant.question_max_chars,
             suggestions=suggestions,
         )
@@ -225,28 +245,35 @@ async def read_assistant(services: Services) -> AssistantResponse:
     )
 
 
-async def _asked(body: AnswerRequest, services: Services) -> tuple[AssistantAvailable, str]:
-    # A dependency, so a refused question is an error before the stream starts.
+@dataclass(frozen=True)
+class Asked:
+    assistant: AssistantAvailable
+    admitted: Admitted
+    question: str
+
+
+async def _asked(body: AnswerRequest, services: Services) -> Asked:
+    # A dependency, so a refused question is an error before the stream starts. An answer
+    # admitted here and never streamed keeps its reservation, and its place until it expires.
     assistant = services.assistant
     if not isinstance(assistant, AssistantAvailable):
         raise AssistantDisabledError
     if len(body.question) > assistant.question_max_chars:
         raise RequestValidationError([_too_long(assistant.question_max_chars)])
-    return assistant, body.question
+    return Asked(assistant, await assistant.answers.admit(), body.question)
 
 
 @router.post("/answers", response_class=EventSourceResponse, responses=BEFORE_THE_STREAM)
 async def answer_question(
-    asked: Annotated[tuple[AssistantAvailable, str], Depends(_asked)], request: Request
+    asked: Annotated[Asked, Depends(_asked)], request: Request
 ) -> AsyncIterator[AnswerEventBody | ServerSentEvent]:
     """Answers one question about the races of the clean model. Each event's SSE `event` is its
     `kind`; the stream ends after `done` or `error`. Events have no id: a lost connection means
     asking again. The question is trimmed, and sent to the model providers, never stored."""
     # The models in the annotation are what `data` holds; they put the event schemas in the
     # OpenAPI document, which a ServerSentEvent alone would leave out.
-    assistant, question = asked
     events: asyncio.Queue[AnswerEvent] = asyncio.Queue(maxsize=ANSWER_EVENT_BUFFER)
-    answering = asyncio.create_task(_answer(assistant, question, events))
+    answering = asyncio.create_task(_answer(asked, events))
     try:
         while True:
             event = await events.get()
@@ -261,13 +288,11 @@ async def answer_question(
         await asyncio.wait((answering,))
 
 
-async def _answer(
-    assistant: AssistantAvailable, question: str, events: asyncio.Queue[AnswerEvent]
-) -> None:
+async def _answer(asked: Asked, events: asyncio.Queue[AnswerEvent]) -> None:
     """The stream must end with `done` or `error` once it started, so a failure of the answer
     becomes an `internal_error` event, logged under the request's id."""
     try:
-        await assistant.answer(question, events.put)
+        await asked.assistant.answers.answer(asked.admitted, asked.question, events.put)
     except Exception:
         logger.exception("answer_failed", extra=log_fields())
         await events.put(ErrorEvent(AnswerError.INTERNAL_ERROR))

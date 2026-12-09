@@ -32,6 +32,9 @@ from f1_strategy.application.replay import (
 from f1_strategy.domain.playback import Paused, Playback, PlaybackStatus, Playing, ReplaySpeed
 from f1_strategy.domain.replay import Event, EventKind
 
+# The client other Redis adapters are given; this module owns the SDK.
+type RedisClient = Redis
+
 ACTIVE_KEY = "replays:active"
 # Optimistic updates retry when another writer changed the state in between. The only writers
 # are a viewer's controls and a producer's failure, so a conflict is rare and five attempts

@@ -8,6 +8,7 @@ import time
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import Depends, Request
@@ -24,6 +25,7 @@ from f1_strategy.adapters.assistant_tools import (
     SearchRules,
     SimulateStrategiesTool,
 )
+from f1_strategy.adapters.budget_store import BudgetLimits, RedisBudgetLedger
 from f1_strategy.adapters.clean_store import (
     Pool,
     PostgresCalibratedRaces,
@@ -37,11 +39,17 @@ from f1_strategy.adapters.embeddings import VoyageEmbedder
 from f1_strategy.adapters.http_client import HttpClient, http_client
 from f1_strategy.adapters.language_model import ClaudeModel, ModelOptions, anthropic_client
 from f1_strategy.adapters.rate_limit import per_minute
-from f1_strategy.adapters.replay_store import RedisPing, RedisReplayStore, redis_client
+from f1_strategy.adapters.replay_store import (
+    RedisClient,
+    RedisPing,
+    RedisReplayStore,
+    redis_client,
+)
 from f1_strategy.adapters.rule_store import PostgresRuleIndex
 from f1_strategy.adapters.rules_manifest import RULES_MANIFEST, load_rules_manifest
 from f1_strategy.adapters.settings import ApiSettings
 from f1_strategy.application.assistant import AnswerLimits, AnswerQuestion
+from f1_strategy.application.budget import BudgetedAnswers, BudgetPolicy
 from f1_strategy.application.embedding import EmbeddingModel
 from f1_strategy.application.readiness import CheckReadiness, Dependency
 from f1_strategy.application.replay import (
@@ -55,10 +63,15 @@ from f1_strategy.application.replay import (
 )
 from f1_strategy.application.sessions import ListSessions, ReadSession
 from f1_strategy.application.simulation import ListRaces, ReadRace, SimulateStrategies
+from f1_strategy.domain.budget import TokenPrices, micro_usd
 from f1_strategy.domain.retry import RetryPolicy
 from f1_strategy.domain.rules import RuleEdition
 
 REPLAY_ID_BYTES = 16
+ANSWER_ID_BYTES = 16
+# An answer's place outlives its time limit by this much, so the place of a live answer that is
+# settling is never given away; a process that died frees it after the sum.
+ANSWER_PLACE_MARGIN_S = 15
 
 
 class AssistantDisabledError(Exception):
@@ -68,7 +81,7 @@ class AssistantDisabledError(Exception):
 
 @dataclass(frozen=True)
 class AssistantAvailable:
-    answer: AnswerQuestion
+    answers: BudgetedAnswers
     question_max_chars: int
 
 
@@ -112,10 +125,17 @@ class SystemClock:
     async def sleep(self, seconds: float) -> None:
         await asyncio.sleep(seconds)
 
+    def utc_now(self) -> datetime:
+        return datetime.now(UTC)
+
 
 def new_replay_id() -> str:
     """Unguessable: whoever knows a replay's id can control it."""
     return secrets.token_urlsafe(REPLAY_ID_BYTES)
+
+
+def new_answer_id() -> str:
+    return secrets.token_urlsafe(ANSWER_ID_BYTES)
 
 
 def process_owner() -> str:
@@ -150,7 +170,7 @@ async def api_services(settings: ApiSettings) -> AsyncIterator[ApiServices]:
         ProduceReplay(rows, store, policy, clock, owner=process_owner()), store
     )
     try:
-        async with pool, assistant_service(settings, pool, clock) as assistant:
+        async with pool, assistant_service(settings, pool, redis, clock) as assistant:
             try:
                 yield ApiServices(
                     start=StartReplay(rows, store, producers, clock, new_replay_id),
@@ -179,7 +199,7 @@ async def api_services(settings: ApiSettings) -> AsyncIterator[ApiServices]:
 
 @asynccontextmanager
 async def assistant_service(
-    settings: ApiSettings, pool: Pool, clock: SystemClock
+    settings: ApiSettings, pool: Pool, redis: RedisClient, clock: SystemClock
 ) -> AsyncIterator[Assistant]:
     """The assistant with its tools when it is enabled; leaving the block closes its model
     and embedding clients."""
@@ -221,12 +241,35 @@ async def assistant_service(
     try:
         async with voyage as http:
             search = _search_rules(settings, facts, PostgresRuleIndex(pool), http, manifest)
+            answer = AnswerQuestion(model, (*tools, search), DeclineQuestion(), clock, limits)
             yield AssistantAvailable(
-                AnswerQuestion(model, (*tools, search), DeclineQuestion(), clock, limits),
+                BudgetedAnswers(
+                    answer, _budget_ledger(settings, redis), clock, _budget(settings), new_answer_id
+                ),
                 settings.assistant_question_max_chars,
             )
     finally:
         await model.aclose()
+
+
+def _budget_ledger(settings: ApiSettings, redis: RedisClient) -> RedisBudgetLedger:
+    limits = BudgetLimits(
+        daily_micro_usd=micro_usd(settings.assistant_daily_budget_usd),
+        monthly_micro_usd=micro_usd(settings.assistant_monthly_budget_usd),
+        max_running=settings.assistant_max_concurrent,
+        place_s=settings.assistant_answer_timeout_s + ANSWER_PLACE_MARGIN_S,
+    )
+    return RedisBudgetLedger(redis, limits)
+
+
+def _budget(settings: ApiSettings) -> BudgetPolicy:
+    prices = TokenPrices(
+        settings.assistant_price_input_per_mtok_usd,
+        settings.assistant_price_cache_write_per_mtok_usd,
+        settings.assistant_price_cache_read_per_mtok_usd,
+        settings.assistant_price_output_per_mtok_usd,
+    )
+    return BudgetPolicy(micro_usd(settings.assistant_answer_reserve_usd), prices)
 
 
 def _search_rules(

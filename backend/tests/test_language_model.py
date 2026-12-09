@@ -38,7 +38,6 @@ from f1_strategy.application.assistant import (
     SpendLimitReachedError,
     StopReason,
     TextDelta,
-    TokenUsage,
     ToolCall,
     ToolReplies,
     ToolReply,
@@ -47,6 +46,7 @@ from f1_strategy.application.assistant import (
     TurnEnd,
 )
 from f1_strategy.domain.assistant import ToolName
+from f1_strategy.domain.budget import TokenUsage
 from tests.assistant_fakes import NORRIS, QUESTION, STINTS_FOUND
 
 FIXTURES = Path(__file__).parent / "fixtures" / "anthropic"

@@ -9,6 +9,7 @@ from pydantic_core import ErrorDetails
 from starlette.exceptions import HTTPException
 
 from f1_strategy.adapters.http.responses import (
+    AssistantPausedResponse,
     ErrorCode,
     ErrorResponse,
     InvalidField,
@@ -16,6 +17,7 @@ from f1_strategy.adapters.http.responses import (
 )
 from f1_strategy.adapters.http.services import AssistantDisabledError
 from f1_strategy.adapters.observability import current_request_id
+from f1_strategy.application.budget import AssistantBusyError, AssistantPausedError
 from f1_strategy.application.replay import (
     LapNotFoundError,
     ReplayFailedError,
@@ -32,6 +34,7 @@ type Handler = Callable[[Request, Exception], JSONResponse]
 ERROR_CODE_STATE = "error_code"
 
 USE_CASE_ERRORS: dict[type[Exception], tuple[int, ErrorCode]] = {
+    AssistantBusyError: (status.HTTP_503_SERVICE_UNAVAILABLE, ErrorCode.ASSISTANT_BUSY),
     AssistantDisabledError: (status.HTTP_503_SERVICE_UNAVAILABLE, ErrorCode.ASSISTANT_DISABLED),
     DriverNotCalibratedError: (status.HTTP_404_NOT_FOUND, ErrorCode.DRIVER_NOT_CALIBRATED),
     LapNotFoundError: (status.HTTP_404_NOT_FOUND, ErrorCode.LAP_NOT_FOUND),
@@ -88,6 +91,9 @@ def install_error_handlers(app: FastAPI) -> None:
     for error, (status_code, code) in USE_CASE_ERRORS.items():
         app.add_exception_handler(error, _use_case_handler(status_code, code))
     app.add_exception_handler(
+        AssistantPausedError, handler_for(AssistantPausedError, _assistant_paused)
+    )
+    app.add_exception_handler(
         RequestValidationError, handler_for(RequestValidationError, _invalid_request)
     )
     app.add_exception_handler(HTTPException, handler_for(HTTPException, _routing_error))
@@ -98,6 +104,16 @@ def _use_case_handler(status_code: int, code: ErrorCode) -> Handler:
         return error_response(request, status_code, error_body(code, str(error)))
 
     return handle
+
+
+def _assistant_paused(request: Request, error: AssistantPausedError) -> JSONResponse:
+    body = AssistantPausedResponse(
+        detail=str(error),
+        code=ErrorCode.ASSISTANT_PAUSED,
+        request_id=request_id(),
+        resumes_at=error.resumes_at,
+    )
+    return error_response(request, status.HTTP_503_SERVICE_UNAVAILABLE, body)
 
 
 def _invalid_request(request: Request, error: RequestValidationError) -> JSONResponse:

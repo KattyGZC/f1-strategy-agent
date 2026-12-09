@@ -11,7 +11,8 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from f1_strategy.adapters.http.errors import ERROR_CODE_STATE, INTERNAL_ERROR_DETAIL
 from f1_strategy.adapters.http.responses import ErrorCode, ErrorResponse
-from f1_strategy.adapters.observability import current_request_id, log_fields, request_id_from
+from f1_strategy.adapters.observability import current_request_id, request_id_from
+from f1_strategy.application.logs import log_fields
 
 REQUEST_ID_HEADER = b"x-request-id"
 

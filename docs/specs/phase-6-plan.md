@@ -141,10 +141,10 @@ Verification: `make check`, `make mutation`. Files: `domain/rules.py`, the tools
 
 #### T12. The budget and concurrent answers
 
-- [ ] Settings: `ASSISTANT_MAX_CONCURRENT`, the daily and monthly budgets, `ASSISTANT_ANSWER_RESERVE_USD` and the four prices (ADR 0022).
-- [ ] A Redis adapter: concurrent answers counted across instances (`assistant_busy`); the reservation in integer micro-dollars against the UTC day and month, undone when it would pass either; replaced by the real cost when the answer ends, for any reason; the provider's limit sets a pause flag until the end of the month.
-- [ ] `GET /api/assistant` answers `paused` with `resumes_at`; `POST /api/answers` answers 503 `assistant_paused`.
-- [ ] Tests with a fixed clock: a day's limit, a month's limit, the turn of a day and of a month, two answers reserving at once, the reservation released after an error.
+- [x] Settings: `ASSISTANT_MAX_CONCURRENT`, the daily and monthly budgets, `ASSISTANT_ANSWER_RESERVE_USD` and the four prices (ADR 0022).
+- [x] A Redis adapter: concurrent answers counted across instances (`assistant_busy`); the reservation in integer micro-dollars against the UTC day and month, undone when it would pass either; replaced by the real cost when the answer ends, for any reason; the provider's limit sets a pause flag until the end of the month. Approved 2026-12-08: a place in the count expires, so a dead process frees it, and an answer stopped inside a model turn is charged at least its reservation (ADR 0022).
+- [x] `GET /api/assistant` answers `paused` with `resumes_at`; `POST /api/answers` answers 503 `assistant_paused`.
+- [x] Tests with a fixed clock: a day's limit, a month's limit, the turn of a day and of a month, two answers reserving at once, the reservation released after an error.
 
 Verification: `make check`. Files: a budget module in application, its Redis adapter, the route, tests. Size M. Depends on T3 and T4.
 

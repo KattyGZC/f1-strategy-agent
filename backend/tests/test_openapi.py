@@ -1,5 +1,9 @@
 import json
 
+import pytest
+from pydantic import BaseModel
+
+from f1_strategy.adapters.http import app
 from f1_strategy.adapters.http.openapi import render_openapi
 from f1_strategy.domain.assistant import AnswerEventKind
 from f1_strategy.domain.replay import EventKind
@@ -69,9 +73,31 @@ def test_openapi_documents_every_answer_event_and_the_errors_before_the_stream()
         "application/json": {"schema": {"$ref": "#/components/schemas/InvalidRequestResponse"}}
     }
     assert answers["503"]["content"] == {
-        "application/json": {"schema": {"$ref": "#/components/schemas/ErrorResponse"}}
+        "application/json": {
+            "schema": {
+                "anyOf": [
+                    {"$ref": "#/components/schemas/AssistantPausedResponse"},
+                    {"$ref": "#/components/schemas/ErrorResponse"},
+                ]
+            }
+        }
     }
+    paused = document["components"]["schemas"]["AssistantPausedResponse"]
+    assert paused["required"] == ["detail", "code", "request_id", "resumes_at"]
+    assert paused["properties"]["code"] == {"$ref": "#/components/schemas/ErrorCode"}
 
 
 def test_openapi_rendering_is_stable() -> None:
     assert render_openapi() == render_openapi()
+
+
+def test_a_registered_schema_that_conflicts_with_a_routes_fails_the_document(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class ErrorResponse(BaseModel):
+        reason: int
+
+    monkeypatch.setattr(app, "EXTRA_SCHEMAS", (ErrorResponse,))
+
+    with pytest.raises(RuntimeError, match="already holds another ErrorResponse"):
+        app.create_app().openapi()

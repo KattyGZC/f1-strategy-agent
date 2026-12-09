@@ -15,6 +15,7 @@ from f1_strategy.application.assistant import (
     Question,
     Rejected,
     SpendLimitReachedError,
+    SpendMeter,
     StopReason,
     TextDelta,
     ToolCall,
@@ -25,6 +26,7 @@ from f1_strategy.application.assistant import (
     TurnEnd,
     UnexpectedStopReasonError,
 )
+from f1_strategy.application.logs import FIELDS
 from f1_strategy.domain.assistant import (
     AnswerError,
     AnswerEvent,
@@ -39,6 +41,7 @@ from f1_strategy.domain.assistant import (
     TextEvent,
     ToolName,
 )
+from f1_strategy.domain.budget import NO_USAGE, TokenUsage
 from tests.assistant_fakes import (
     DECLINED,
     LIMITS,
@@ -65,6 +68,7 @@ async def answer(
     tools: Sequence[FakeTool] = (),
     decline: FakeDecline | None = None,
     limits: AnswerLimits = LIMITS,
+    meter: SpendMeter | None = None,
 ) -> list[AnswerEvent]:
     events: list[AnswerEvent] = []
 
@@ -72,7 +76,7 @@ async def answer(
         events.append(event)
 
     use_case = AnswerQuestion(model, tools, decline or FakeDecline([DECLINED]), model.timer, limits)
-    await use_case(QUESTION, emit)
+    await use_case(QUESTION, emit, meter or SpendMeter())
     return events
 
 
@@ -267,8 +271,8 @@ async def test_a_citation_of_a_source_no_tool_returned_is_dropped_and_logged(
         events = await answer(model, [strategy])
 
     assert events[-2:] == [TextEvent("Norris stopped twice."), DoneEvent(AnswerOutcome.ANSWERED)]
-    assert [(record.message, record.__dict__["source_id"]) for record in caplog.records] == [
-        ("citation_dropped", "row:pit:9590:4:30")
+    assert [(record.message, record.__dict__[FIELDS]) for record in caplog.records] == [
+        ("citation_dropped", {"source_id": "row:pit:9590:4:30"})
     ]
 
 
@@ -356,8 +360,9 @@ async def test_an_answer_cancelled_by_its_caller_closes_its_model_call() -> None
     async def emit(event: AnswerEvent) -> None:
         events.append(event)
 
+    meter = SpendMeter()
     use_case = AnswerQuestion(model, (), FakeDecline([]), FakeTimer(), LIMITS)
-    task = asyncio.create_task(use_case(QUESTION, emit))
+    task = asyncio.create_task(use_case(QUESTION, emit, meter))
     await model.timer.expired.wait()
     task.cancel()
 
@@ -365,6 +370,7 @@ async def test_an_answer_cancelled_by_its_caller_closes_its_model_call() -> None
         await task
     assert events == []
     assert model.closed_turns == 1
+    assert meter == SpendMeter(NO_USAGE, turn_open=True)
 
 
 @pytest.mark.anyio
@@ -373,3 +379,52 @@ async def test_a_model_turn_that_ends_without_its_end_fails_the_answer() -> None
 
     with pytest.raises(RuntimeError, match="without a TurnEnd"):
         await answer(model)
+
+
+@pytest.mark.anyio
+async def test_the_meter_adds_up_the_usage_of_every_turn_that_ended() -> None:
+    strategy = FakeTool(ToolName.DRIVER_STRATEGY, [STINTS_FOUND])
+    second = TokenUsage(
+        input_tokens=3000, cache_write_tokens=400, cache_read_tokens=1100, output_tokens=60
+    )
+    model = FakeModel(
+        [tool_turn(strategy_call()), [TextDelta("Once."), TurnEnd(StopReason.END_TURN, second)]]
+    )
+    meter = SpendMeter()
+
+    await answer(model, [strategy], meter=meter)
+
+    assert meter == SpendMeter(USAGE + second, turn_open=False, spend_limit_reached=False)
+
+
+@pytest.mark.anyio
+async def test_a_turn_still_open_at_the_timeout_is_left_open_in_the_meter() -> None:
+    strategy = FakeTool(ToolName.DRIVER_STRATEGY, [STINTS_FOUND])
+    model = FakeModel([tool_turn(strategy_call()), Stall([TextDelta("Let me check. ")])])
+    meter = SpendMeter()
+
+    await answer(model, [strategy], meter=meter)
+
+    assert meter == SpendMeter(USAGE, turn_open=True, spend_limit_reached=False)
+
+
+@pytest.mark.parametrize(
+    ("error", "metered"),
+    [
+        pytest.param(ModelUnavailableError("overloaded"), SpendMeter(USAGE), id="down"),
+        pytest.param(
+            SpendLimitReachedError("limit"), SpendMeter(USAGE, spend_limit_reached=True), id="spent"
+        ),
+    ],
+)
+@pytest.mark.anyio
+async def test_a_turn_the_provider_refused_is_closed_without_usage(
+    error: Exception, metered: SpendMeter
+) -> None:
+    strategy = FakeTool(ToolName.DRIVER_STRATEGY, [STINTS_FOUND])
+    model = FakeModel([tool_turn(strategy_call()), error])
+    meter = SpendMeter()
+
+    await answer(model, [strategy], meter=meter)
+
+    assert meter == metered

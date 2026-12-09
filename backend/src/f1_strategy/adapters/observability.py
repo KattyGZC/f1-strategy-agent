@@ -10,12 +10,13 @@ from contextvars import ContextVar
 from datetime import UTC, datetime
 from typing import Literal
 
+from f1_strategy.application.logs import FIELDS
+
 type LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR"]
 
 # nginx sends 32 hex characters; anything else from a client is replaced, so a header cannot
 # write text into the logs.
 REQUEST_ID_PATTERN = re.compile(r"[A-Za-z0-9-]{1,64}")
-FIELDS = "fields"
 UVICORN_LOGGERS = ("uvicorn", "uvicorn.error", "uvicorn.access")
 
 current_request_id: ContextVar[str | None] = ContextVar("current_request_id", default=None)
@@ -26,11 +27,6 @@ def request_id_from(header: str | None) -> str:
     if header is not None and REQUEST_ID_PATTERN.fullmatch(header):
         return header
     return uuid.uuid4().hex
-
-
-def log_fields(**fields: object) -> dict[str, dict[str, object]]:
-    """The `extra` of a log call: its fields become keys of the JSON line."""
-    return {FIELDS: fields}
 
 
 class JsonFormatter(logging.Formatter):

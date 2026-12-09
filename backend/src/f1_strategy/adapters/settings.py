@@ -1,3 +1,4 @@
+from decimal import Decimal
 from enum import StrEnum
 from typing import Self
 
@@ -77,6 +78,14 @@ class ApiSettings(PostgresSettings, VoyageSettings):
     assistant_answer_timeout_s: float = Field(gt=0)
     assistant_max_tool_rounds: int = Field(gt=0)
     assistant_tool_max_rows: int = Field(gt=0)
+    assistant_max_concurrent: int = Field(gt=0)
+    assistant_daily_budget_usd: Decimal = Field(ge=0)
+    assistant_monthly_budget_usd: Decimal = Field(ge=0)
+    assistant_answer_reserve_usd: Decimal = Field(gt=0)
+    assistant_price_input_per_mtok_usd: Decimal = Field(ge=0)
+    assistant_price_cache_write_per_mtok_usd: Decimal = Field(ge=0)
+    assistant_price_cache_read_per_mtok_usd: Decimal = Field(ge=0)
+    assistant_price_output_per_mtok_usd: Decimal = Field(ge=0)
     rules_query_timeout_s: float = Field(gt=0)
     rules_query_max_attempts: int = Field(gt=0)
     rules_top_k: int = Field(gt=0)

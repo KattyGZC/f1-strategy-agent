@@ -7,9 +7,9 @@ from f1_strategy.adapters.observability import (
     JsonFormatter,
     configure_logging,
     current_request_id,
-    log_fields,
     request_id_from,
 )
+from f1_strategy.application.logs import log_fields
 
 
 def test_a_request_id_from_the_edge_is_kept() -> None:

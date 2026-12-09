@@ -3,6 +3,7 @@
 import asyncio
 from collections.abc import Iterator
 from contextlib import AbstractAsyncContextManager
+from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
@@ -47,6 +48,14 @@ def settings(postgres_server_uri: str, redis_server_uri: str) -> ApiSettings:
         assistant_answer_timeout_s=60,
         assistant_max_tool_rounds=6,
         assistant_tool_max_rows=60,
+        assistant_max_concurrent=4,
+        assistant_daily_budget_usd=Decimal(2),
+        assistant_monthly_budget_usd=Decimal(25),
+        assistant_answer_reserve_usd=Decimal("0.75"),
+        assistant_price_input_per_mtok_usd=Decimal(4),
+        assistant_price_cache_write_per_mtok_usd=Decimal(5),
+        assistant_price_cache_read_per_mtok_usd=Decimal("0.20"),
+        assistant_price_output_per_mtok_usd=Decimal(20),
         voyage_api_key=SecretStr(""),
         voyage_base_url="https://voyage.test/v1",
         voyage_requests_per_minute=60,

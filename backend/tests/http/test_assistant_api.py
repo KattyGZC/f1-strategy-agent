@@ -4,7 +4,7 @@ import logging
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -18,6 +18,7 @@ from f1_strategy.adapters.assistant_tools import DeclineQuestion
 from f1_strategy.adapters.http.app import create_app
 from f1_strategy.adapters.http.assistant import (
     ANSWER_ERROR_DETAILS,
+    Asked,
     TextEventBody,
     answer_question,
 )
@@ -28,7 +29,6 @@ from f1_strategy.adapters.http.services import (
     AssistantAvailable,
     api_services,
 )
-from f1_strategy.adapters.observability import FIELDS
 from f1_strategy.adapters.settings import ApiSettings
 from f1_strategy.application.assistant import (
     AnswerQuestion,
@@ -39,6 +39,15 @@ from f1_strategy.application.assistant import (
     ToolCall,
     TurnEnd,
 )
+from f1_strategy.application.budget import (
+    Admitted,
+    BudgetedAnswers,
+    BudgetPolicy,
+    Busy,
+    ProviderPaused,
+    Spent,
+)
+from f1_strategy.application.logs import FIELDS
 from f1_strategy.domain.assistant import (
     AnswerError,
     ArticleSource,
@@ -47,15 +56,19 @@ from f1_strategy.domain.assistant import (
     SimulationSource,
     ToolName,
 )
+from f1_strategy.domain.budget import BudgetPeriod, TokenPrices
 from f1_strategy.domain.clean import Compound
 from f1_strategy.domain.rules import RuleEdition, RulesDocument
 from f1_strategy.domain.strategy import StrategyStint, not_modelled, simulate
 from tests.assistant_fakes import (
     LIMITS,
+    NOW,
     USAGE,
+    FakeLedger,
     FakeModel,
     FakeTimer,
     FakeTool,
+    FixedClock,
     ModelScript,
     Stall,
     cite,
@@ -68,6 +81,8 @@ from tests.http.api import RACE_CALIBRATION, SESSION, error_body
 from tests.simulated_race import HARD_ONLY, SOFT_THEN_HARD
 
 QUESTION = "How many stops did Norris make at Monza 2024?"
+ANSWER_ID = "answer-1"
+POLICY = BudgetPolicy(750_000, TokenPrices(Decimal(4), Decimal(5), Decimal("0.20"), Decimal(20)))
 # A closed stream that does not cancel its answer would wait on it for ever.
 CANCEL_WITHIN_S = 5
 PIT = RowSource(
@@ -90,11 +105,19 @@ SUGGESTIONS_BODY = [
 
 
 def available(
-    script: ModelScript, tools: tuple[FakeTool, ...] = (), max_chars: int = 500
+    script: ModelScript,
+    tools: tuple[FakeTool, ...] = (),
+    max_chars: int = 500,
+    ledger: FakeLedger | None = None,
 ) -> Assistant:
-    model = FakeModel(script)
+    return AssistantAvailable(budgeted(FakeModel(script), tools, ledger), max_chars)
+
+
+def budgeted(
+    model: FakeModel, tools: tuple[FakeTool, ...] = (), ledger: FakeLedger | None = None
+) -> BudgetedAnswers:
     answer = AnswerQuestion(model, tools, DeclineQuestion(), FakeTimer(), LIMITS)
-    return AssistantAvailable(answer, question_max_chars=max_chars)
+    return BudgetedAnswers(answer, ledger or FakeLedger(), FixedClock(), POLICY, lambda: ANSWER_ID)
 
 
 @contextmanager
@@ -433,13 +456,14 @@ def test_an_enabled_assistant_starts_available_with_its_model(settings: ApiSetti
 @pytest.mark.anyio
 async def test_a_stream_the_browser_closes_cancels_its_answer_and_model_call() -> None:
     model = FakeModel([Stall([TextDelta("Let me check. ")])])
-    answer = AnswerQuestion(model, (), DeclineQuestion(), FakeTimer(), LIMITS)
-    assistant = AssistantAvailable(answer, question_max_chars=500)
+    ledger = FakeLedger()
+    assistant = AssistantAvailable(budgeted(model, ledger=ledger), question_max_chars=500)
+    asked = Asked(assistant, Admitted(ANSWER_ID, NOW), QUESTION)
     received: list[object] = []
     first = asyncio.Event()
 
     async def read() -> None:
-        async for body in answer_question((assistant, QUESTION), Request({"type": "http"})):
+        async for body in answer_question(asked, Request({"type": "http"})):
             received.append(body)
             first.set()
 
@@ -455,3 +479,93 @@ async def test_a_stream_the_browser_closes_cancels_its_answer_and_model_call() -
         )
     ]
     assert model.closed_turns == 1
+    assert ledger.settled == [(Admitted(ANSWER_ID, NOW), 0)]
+
+
+@pytest.mark.parametrize(
+    ("refusal", "resumes_at"),
+    [
+        pytest.param(Spent(BudgetPeriod.DAY), "2026-12-09T00:00:00Z", id="day"),
+        pytest.param(Spent(BudgetPeriod.MONTH), "2027-01-01T00:00:00Z", id="month"),
+        pytest.param(ProviderPaused(), None, id="provider"),
+    ],
+)
+def test_a_paused_assistant_says_when_it_resumes_and_refuses_questions_before_any_stream(
+    settings: ApiSettings, refusal: Spent | ProviderPaused, resumes_at: str | None
+) -> None:
+    with client_with(settings, available([], ledger=FakeLedger(refusal))) as client:
+        status = client.get("/api/assistant")
+        response = client.post("/api/answers", json={"question": QUESTION})
+
+    assert status.json() == {
+        "state": "paused",
+        "resumes_at": resumes_at,
+        "question_max_chars": 500,
+        "suggestions": SUGGESTIONS_BODY,
+    }
+    assert response.status_code == 503
+    assert response.json() == {
+        **error_body(
+            response, "assistant_paused", "the assistant is paused until its budget resets"
+        ),
+        "resumes_at": resumes_at,
+    }
+
+
+def test_a_busy_assistant_is_available_but_refuses_a_question_before_any_stream(
+    settings: ApiSettings,
+) -> None:
+    with client_with(settings, available([], ledger=FakeLedger(Busy()))) as client:
+        status = client.get("/api/assistant")
+        response = client.post("/api/answers", json={"question": QUESTION})
+
+    assert status.json()["state"] == "available"
+    assert response.status_code == 503
+    assert response.json() == error_body(
+        response, "assistant_busy", "too many answers are running at once; try again shortly"
+    )
+
+
+def test_a_question_past_its_length_reserves_nothing(settings: ApiSettings) -> None:
+    ledger = FakeLedger()
+    with client_with(settings, available([], max_chars=5, ledger=ledger)) as client:
+        response = client.post("/api/answers", json={"question": QUESTION})
+
+    assert response.status_code == 422
+    assert ledger.admitted == []
+
+
+def test_an_answered_question_is_charged_its_cost_in_place_of_its_reservation(
+    settings: ApiSettings,
+) -> None:
+    ledger = FakeLedger()
+    with client_with(
+        settings, available([final_turn(TextDelta("Once."))], ledger=ledger)
+    ) as client:
+        answer_events(client)
+
+    assert ledger.admitted == [(ANSWER_ID, 750_000, NOW)]
+    # USAGE: 1200 input tokens at 4 USD and 80 output tokens at 20 USD per million.
+    assert ledger.settled == [(Admitted(ANSWER_ID, NOW), 4_800 + 1_600 - 750_000)]
+
+
+def test_an_enabled_assistant_with_no_budget_left_is_paused_until_midnight(
+    settings: ApiSettings,
+) -> None:
+    enabled = settings.model_copy(
+        update={
+            "assistant_enabled": True,
+            "anthropic_api_key": SecretStr("sk-test"),
+            "voyage_api_key": SecretStr("pa-test"),
+            "assistant_daily_budget_usd": Decimal(0),
+        }
+    )
+    options = {"loop_factory": asyncio.SelectorEventLoop}
+
+    with TestClient(create_app(lambda: api_services(enabled)), backend_options=options) as client:
+        status = client.get("/api/assistant").json()
+        response = client.post("/api/answers", json={"question": QUESTION})
+
+    tomorrow = datetime.now(UTC).date() + timedelta(days=1)
+    assert (status["state"], status["resumes_at"]) == ("paused", f"{tomorrow}T00:00:00Z")
+    assert (response.status_code, response.json()["code"]) == (503, "assistant_paused")
