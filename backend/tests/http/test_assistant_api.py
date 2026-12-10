@@ -1,4 +1,5 @@
 import asyncio
+import io
 import json
 import logging
 from collections.abc import AsyncIterator, Iterator
@@ -27,8 +28,10 @@ from f1_strategy.adapters.http.services import (
     ApiServices,
     Assistant,
     AssistantAvailable,
+    SystemClock,
     api_services,
 )
+from f1_strategy.adapters.observability import JsonFormatter
 from f1_strategy.adapters.settings import ApiSettings
 from f1_strategy.application.assistant import (
     AnswerQuestion,
@@ -569,3 +572,54 @@ def test_an_enabled_assistant_with_no_budget_left_is_paused_until_midnight(
     tomorrow = datetime.now(UTC).date() + timedelta(days=1)
     assert (status["state"], status["resumes_at"]) == ("paused", f"{tomorrow}T00:00:00Z")
     assert (response.status_code, response.json()["code"]) == (503, "assistant_paused")
+
+
+@pytest.fixture
+def json_log() -> Iterator[io.StringIO]:
+    """Every line of the app's loggers as the JSON formatter writes it, while the request runs."""
+    stream = io.StringIO()
+    handler = logging.StreamHandler(stream)
+    handler.setFormatter(JsonFormatter())
+    logger = logging.getLogger("f1_strategy")
+    level = logger.level
+    logger.addHandler(handler)
+    logger.setLevel(logging.INFO)
+    yield stream
+    logger.removeHandler(handler)
+    logger.setLevel(level)
+
+
+def test_an_answer_is_logged_once_under_its_request_id_without_the_question_or_the_keys(
+    settings: ApiSettings, json_log: io.StringIO
+) -> None:
+    enabled = settings.model_copy(
+        update={
+            "assistant_enabled": True,
+            "anthropic_api_key": SecretStr("sk-ant-never-logged"),
+            "voyage_api_key": SecretStr("pa-never-logged"),
+        }
+    )
+    script: ModelScript = [final_turn(TextDelta("Once."))]
+
+    with client_with(enabled, available(script)) as client:
+        streamed = answer_events(client)
+
+    text = json_log.getvalue()
+    lines = [json.loads(line) for line in text.splitlines()]
+    (answer,) = [line for line in lines if line["event"] == "answer"]
+    assert answer["request_id"] == streamed.request_id
+    assert (answer["outcome"], answer["code"], answer["question_chars"]) == (
+        "answered",
+        None,
+        len(QUESTION),
+    )
+    for secret in (QUESTION, "Norris", "sk-ant-never-logged", "pa-never-logged"):
+        assert secret not in text
+
+
+def test_the_system_clock_times_an_answer_on_a_clock_that_never_goes_back() -> None:
+    clock = SystemClock()
+
+    readings_s = [clock.monotonic_s() for _ in range(3)]
+
+    assert readings_s == sorted(readings_s)

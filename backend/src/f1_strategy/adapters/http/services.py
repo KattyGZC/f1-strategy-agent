@@ -128,6 +128,9 @@ class SystemClock:
     def utc_now(self) -> datetime:
         return datetime.now(UTC)
 
+    def monotonic_s(self) -> float:
+        return time.monotonic()
+
 
 def new_replay_id() -> str:
     """Unguessable: whoever knows a replay's id can control it."""

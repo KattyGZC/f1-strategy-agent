@@ -6,6 +6,7 @@ import pytest
 
 from f1_strategy.application.assistant import (
     AnswerLimits,
+    AnswerMeter,
     AnswerQuestion,
     CitationDelta,
     Empty,
@@ -15,7 +16,6 @@ from f1_strategy.application.assistant import (
     Question,
     Rejected,
     SpendLimitReachedError,
-    SpendMeter,
     StopReason,
     TextDelta,
     ToolCall,
@@ -68,7 +68,7 @@ async def answer(
     tools: Sequence[FakeTool] = (),
     decline: FakeDecline | None = None,
     limits: AnswerLimits = LIMITS,
-    meter: SpendMeter | None = None,
+    meter: AnswerMeter | None = None,
 ) -> list[AnswerEvent]:
     events: list[AnswerEvent] = []
 
@@ -76,7 +76,7 @@ async def answer(
         events.append(event)
 
     use_case = AnswerQuestion(model, tools, decline or FakeDecline([DECLINED]), model.timer, limits)
-    await use_case(QUESTION, emit, meter or SpendMeter())
+    await use_case(QUESTION, emit, meter or AnswerMeter())
     return events
 
 
@@ -360,7 +360,7 @@ async def test_an_answer_cancelled_by_its_caller_closes_its_model_call() -> None
     async def emit(event: AnswerEvent) -> None:
         events.append(event)
 
-    meter = SpendMeter()
+    meter = AnswerMeter()
     use_case = AnswerQuestion(model, (), FakeDecline([]), FakeTimer(), LIMITS)
     task = asyncio.create_task(use_case(QUESTION, emit, meter))
     await model.timer.expired.wait()
@@ -370,7 +370,7 @@ async def test_an_answer_cancelled_by_its_caller_closes_its_model_call() -> None
         await task
     assert events == []
     assert model.closed_turns == 1
-    assert meter == SpendMeter(NO_USAGE, turn_open=True)
+    assert meter == AnswerMeter(NO_USAGE, turn_open=True)
 
 
 @pytest.mark.anyio
@@ -390,40 +390,69 @@ async def test_the_meter_adds_up_the_usage_of_every_turn_that_ended() -> None:
     model = FakeModel(
         [tool_turn(strategy_call()), [TextDelta("Once."), TurnEnd(StopReason.END_TURN, second)]]
     )
-    meter = SpendMeter()
+    meter = AnswerMeter()
 
     await answer(model, [strategy], meter=meter)
 
-    assert meter == SpendMeter(USAGE + second, turn_open=False, spend_limit_reached=False)
+    assert meter == AnswerMeter(USAGE + second, tools=[ToolName.DRIVER_STRATEGY], rounds=1)
+
+
+@pytest.mark.anyio
+async def test_the_meter_records_each_tool_called_in_order_and_each_round() -> None:
+    strategy = FakeTool(ToolName.DRIVER_STRATEGY, [STINTS_FOUND, STINTS_FOUND])
+    model = FakeModel(
+        [
+            tool_turn(strategy_call("call_1"), strategy_call("call_2")),
+            tool_turn(decline_call("call_3"), strategy_call("call_4")),
+        ]
+    )
+    meter = AnswerMeter()
+
+    await answer(model, [strategy], FakeDecline([DECLINED]), meter=meter)
+
+    assert meter.tools == [
+        ToolName.DRIVER_STRATEGY,
+        ToolName.DRIVER_STRATEGY,
+        ToolName.DECLINE_QUESTION,
+    ]
+    assert meter.rounds == 2
 
 
 @pytest.mark.anyio
 async def test_a_turn_still_open_at_the_timeout_is_left_open_in_the_meter() -> None:
     strategy = FakeTool(ToolName.DRIVER_STRATEGY, [STINTS_FOUND])
     model = FakeModel([tool_turn(strategy_call()), Stall([TextDelta("Let me check. ")])])
-    meter = SpendMeter()
+    meter = AnswerMeter()
 
     await answer(model, [strategy], meter=meter)
 
-    assert meter == SpendMeter(USAGE, turn_open=True, spend_limit_reached=False)
+    assert meter == AnswerMeter(USAGE, turn_open=True, tools=[ToolName.DRIVER_STRATEGY], rounds=1)
 
 
 @pytest.mark.parametrize(
     ("error", "metered"),
     [
-        pytest.param(ModelUnavailableError("overloaded"), SpendMeter(USAGE), id="down"),
         pytest.param(
-            SpendLimitReachedError("limit"), SpendMeter(USAGE, spend_limit_reached=True), id="spent"
+            ModelUnavailableError("overloaded"),
+            AnswerMeter(USAGE, tools=[ToolName.DRIVER_STRATEGY], rounds=1),
+            id="down",
+        ),
+        pytest.param(
+            SpendLimitReachedError("limit"),
+            AnswerMeter(
+                USAGE, spend_limit_reached=True, tools=[ToolName.DRIVER_STRATEGY], rounds=1
+            ),
+            id="spent",
         ),
     ],
 )
 @pytest.mark.anyio
 async def test_a_turn_the_provider_refused_is_closed_without_usage(
-    error: Exception, metered: SpendMeter
+    error: Exception, metered: AnswerMeter
 ) -> None:
     strategy = FakeTool(ToolName.DRIVER_STRATEGY, [STINTS_FOUND])
     model = FakeModel([tool_turn(strategy_call()), error])
-    meter = SpendMeter()
+    meter = AnswerMeter()
 
     await answer(model, [strategy], meter=meter)
 
