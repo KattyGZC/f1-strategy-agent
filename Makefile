@@ -40,7 +40,9 @@ mutation:
 	sh infra/mutation.sh "$(CURDIR)/backend"
 
 edge-check:
-	sh infra/edge-check.sh http://localhost:8080 "$(COMPOSE) logs --no-log-prefix backend"
+	sh infra/edge-check.sh http://localhost:8080 "$(COMPOSE) logs --no-log-prefix backend" \
+		"$(COMPOSE) exec -T frontend nginx -T" \
+		"$(COMPOSE) exec -T backend printenv ASSISTANT_ANSWER_TIMEOUT_S"
 
 openapi:
 	cd backend && uv run python -m f1_strategy.adapters.http.openapi > ../frontend/openapi.json

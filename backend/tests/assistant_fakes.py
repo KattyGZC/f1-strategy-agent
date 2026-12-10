@@ -168,12 +168,20 @@ def cite(source: Source) -> CitationDelta:
 NOW = datetime(2026, 12, 8, 15, 30, tzinfo=UTC)
 
 
-@dataclass(frozen=True)
+@dataclass
 class FixedClock:
+    """Each monotonic reading is `step_s` past the one before."""
+
     now: datetime = NOW
+    step_s: float = 1.0
+    readings: int = 0
 
     def utc_now(self) -> datetime:
         return self.now
+
+    def monotonic_s(self) -> float:
+        self.readings += 1
+        return self.readings * self.step_s
 
 
 @dataclass

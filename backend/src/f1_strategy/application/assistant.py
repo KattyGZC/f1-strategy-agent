@@ -9,7 +9,7 @@ import asyncio
 import logging
 from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping, Sequence
 from contextlib import aclosing
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Protocol
 
@@ -214,13 +214,16 @@ type EventSink = Callable[[AnswerEvent], Awaitable[None]]
 
 
 @dataclass
-class SpendMeter:
-    """What one answer's model turns used. A turn reports its usage only when it ends, so one
-    still open when the answer stops is not counted; a turn the provider refused was not billed."""
+class AnswerMeter:
+    """What one answer did: the tools it called in order, its tool rounds and what its model
+    turns used. A turn reports its usage only when it ends, so one still open when the answer
+    stops is not counted; a turn the provider refused was not billed."""
 
     usage: TokenUsage = NO_USAGE
     turn_open: bool = False
     spend_limit_reached: bool = False
+    tools: list[ToolName] = field(default_factory=list)
+    rounds: int = 0
 
 
 @dataclass(frozen=True)
@@ -257,7 +260,7 @@ class AnswerQuestion:
         self._timer = timer
         self._answer_timeout_s = limits.answer_timeout_s
 
-    async def __call__(self, question: str, emit: EventSink, meter: SpendMeter) -> None:
+    async def __call__(self, question: str, emit: EventSink, meter: AnswerMeter) -> None:
         """Emits the answer's events; the last one is a `DoneEvent` or an `ErrorEvent`. `meter`
         holds what the model used, also when the answer is cancelled."""
         answer = asyncio.create_task(_Answer(self._wiring, emit, meter).run(question))
@@ -277,7 +280,7 @@ class AnswerQuestion:
 class _Answer:
     """The state of one answer: its transcript, its ledger, its steps and its spend."""
 
-    def __init__(self, wiring: _Wiring, emit: EventSink, meter: SpendMeter) -> None:
+    def __init__(self, wiring: _Wiring, emit: EventSink, meter: AnswerMeter) -> None:
         self._wiring = wiring
         self._emit = emit
         self._meter = meter
@@ -286,7 +289,6 @@ class _Answer:
 
     async def run(self, question: str) -> None:
         transcript: list[TranscriptEntry] = [Question(question)]
-        rounds = 0
         while True:
             try:
                 outcome = await self._model_turn(transcript)
@@ -300,9 +302,9 @@ class _Answer:
             end = _end_of_turn(outcome.stop_reason)
             if end is not None:
                 return await self._emit(end)
-            if rounds == self._wiring.max_tool_rounds:
+            if self._meter.rounds == self._wiring.max_tool_rounds:
                 return await self._emit(ErrorEvent(AnswerError.TOOL_ROUNDS_EXCEEDED))
-            rounds += 1
+            self._meter.rounds += 1
             replies = await self._run_tools(outcome.turn.tool_calls)
             if replies is None:
                 return None
@@ -341,6 +343,7 @@ class _Answer:
         """None when a call declined the question, which ends the answer."""
         replies: list[ToolReply] = []
         for call in calls:
+            self._meter.tools.append(call.tool)
             if call.tool is ToolName.DECLINE_QUESTION:
                 result = await self._wiring.decline.run(call.arguments)
                 if isinstance(result, Declined):

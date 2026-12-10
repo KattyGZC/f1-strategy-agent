@@ -150,8 +150,8 @@ Verification: `make check`. Files: a budget module in application, its Redis ada
 
 #### T13. The edge and the answer log
 
-- [ ] nginx: the `answers` zone (6 per minute, burst 2), buffering off and a read timeout above `ASSISTANT_ANSWER_TIMEOUT_S`; `make edge-check` covers both.
-- [ ] One `answer` log line: request id, outcome or code, tools in order, rounds, the four token counts, cost and duration, the question's length and the first 12 hex of its SHA-256. A test asserts the question and the keys never appear.
+- [x] nginx: the `answers` zone (6 per minute, burst 2), buffering off and a read timeout above `ASSISTANT_ANSWER_TIMEOUT_S`; `make edge-check` covers both.
+- [x] One `answer` log line: request id, outcome or code, tools in order, rounds, the four token counts, cost and duration, the question's length and the first 12 hex of its SHA-256. A test asserts the question and the keys never appear.
 
 Verification: `make check`, `make edge-check` on the stack. Files: `frontend/nginx.conf`, `infra/edge-check.sh`, the use case or route, tests. Size S. Depends on T12.
 

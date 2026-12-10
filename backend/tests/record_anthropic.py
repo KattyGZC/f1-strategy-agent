@@ -27,7 +27,7 @@ from f1_strategy.adapters.clean_store import PostgresRaceFacts, connection_pool
 from f1_strategy.adapters.http.services import SystemClock
 from f1_strategy.adapters.language_model import ClaudeModel, ModelOptions
 from f1_strategy.adapters.settings import ApiSettings
-from f1_strategy.application.assistant import AnswerLimits, AnswerQuestion, SpendMeter
+from f1_strategy.application.assistant import AnswerLimits, AnswerMeter, AnswerQuestion
 from f1_strategy.domain.assistant import AnswerEvent
 
 FIXTURES = Path(__file__).parent / "fixtures" / "anthropic"
@@ -115,7 +115,7 @@ async def record() -> None:
             AnswerLimits(settings.assistant_max_tool_rounds, settings.assistant_answer_timeout_s),
         )
         try:
-            await answer(question, show, SpendMeter())
+            await answer(question, show, AnswerMeter())
         finally:
             await model.aclose()
     for path in transport.written:
