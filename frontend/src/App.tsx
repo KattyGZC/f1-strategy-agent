@@ -7,7 +7,7 @@ import { ReplayScreen } from './replay/ReplayScreen.tsx'
 import type { OpenEventStream } from './replay/stream.ts'
 import { panelId, SCREENS, tabId, useScreen, type Screen } from './screens.ts'
 import { ScreenTabs } from './ScreenTabs.tsx'
-import { SimulatorScreen } from './simulator/SimulatorScreen.tsx'
+import { SimulatorScreen, type RaceRequest } from './simulator/SimulatorScreen.tsx'
 
 interface Props {
   apiClient: ApiClient
@@ -22,10 +22,23 @@ export default function App({ apiClient, openStream }: Readonly<Props>) {
   if (!opened.has(screen)) {
     setOpened(new Set([...opened, screen]))
   }
+  const [raceRequest, setRaceRequest] = useState<RaceRequest | null>(null)
+
+  const simulate = (sessionKey: number) => {
+    setRaceRequest({ sessionKey })
+    openScreen('simulator')
+  }
 
   const content: Record<Screen, ReactNode> = {
-    replay: <ReplayScreen client={apiClient} openStream={openStream} />,
-    simulator: <SimulatorScreen client={apiClient} />,
+    replay: (
+      <ReplayScreen
+        client={apiClient}
+        openStream={openStream}
+        onSimulate={simulate}
+        onAsk={() => openScreen('assistant')}
+      />
+    ),
+    simulator: <SimulatorScreen client={apiClient} request={raceRequest} />,
     assistant: <AssistantScreen client={apiClient} />,
   }
 

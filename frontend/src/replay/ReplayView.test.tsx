@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { createApiClient } from '../api/client.ts'
 import {
+  abortable,
   API_ORIGIN,
   CLOSED,
   CONNECTING,
@@ -13,6 +14,7 @@ import {
   json,
   lap,
   pit,
+  RACE,
   position,
   raceControl,
   REPLAY,
@@ -29,11 +31,15 @@ const CONTROLS: Record<string, Route> = {
   'PUT /api/replays/replay-1/speed': async (request) =>
     json({ ...REPLAY, speed: ((await request.json()) as { speed: number }).speed }),
   'POST /api/replays/replay-1/seek': () => json({ ...REPLAY, session_s: 5_400 }),
+  'GET /api/races': () => json([RACE]),
 }
+const RACES_CHECK = 'GET /api/races'
 
 function renderView(routes: Record<string, Route> = CONTROLS, onLeave = () => {}, entry = ENTRY) {
   const api = fakeApi(routes)
   const streams = fakeStreams()
+  const onSimulate = vi.fn()
+  const onAsk = vi.fn()
   const view = render(
     <ReplayView
       client={createApiClient(API_ORIGIN, api.fetchImpl)}
@@ -41,13 +47,24 @@ function renderView(routes: Record<string, Route> = CONTROLS, onLeave = () => {}
       replay={REPLAY}
       entry={entry}
       onLeave={onLeave}
+      onSimulate={onSimulate}
+      onAsk={onAsk}
     />,
   )
   const [stream] = streams.streams
   if (stream === undefined) {
     throw new Error('the view opened no stream')
   }
-  return { ...view, stream, requests: api.requests }
+  return { ...view, stream, requests: api.requests, onSimulate, onAsk }
+}
+
+function described(request: Request) {
+  return `${request.method} ${new URL(request.url).pathname}`
+}
+
+/** The requests that control the replay, without the strategy panel's check of the races. */
+function controlRequests(requests: Request[]) {
+  return requests.filter((request) => described(request) !== RACES_CHECK)
 }
 
 /** Sends the events and waits for the frame that hands them to the view. */
@@ -174,6 +191,8 @@ describe('ReplayView', () => {
         replay={REPLAY}
         entry={{ ...ENTRY, drivers: [] }}
         onLeave={() => {}}
+        onSimulate={() => {}}
+        onAsk={() => {}}
       />,
     )
 
@@ -209,13 +228,58 @@ describe('ReplayView', () => {
     expect(valueOf(region('Weather'), 'Rain')).toBe('Raining')
   })
 
-  it('keeps the strategy tools visible but off until they exist', () => {
-    renderView()
+  it('opens the Simulator on a calibrated race and the Assistant from the strategy panel', async () => {
+    const { onSimulate, onAsk } = renderView()
+    const strategy = region('Strategy')
 
-    const strategy = region('Strategy, coming soon')
-    expect(strategy.getByRole('button', { name: 'What if...' })).toBeDisabled()
-    expect(strategy.getByRole('button', { name: 'Ask the strategist' })).toBeDisabled()
-    expect(strategy.getByRole('textbox')).toBeDisabled()
+    fireEvent.click(await strategy.findByRole('button', { name: 'Simulate this race' }))
+    fireEvent.click(strategy.getByRole('button', { name: 'Ask the assistant' }))
+
+    expect(onSimulate.mock.calls).toEqual([[ENTRY.session_key]])
+    expect(onAsk).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    [
+      'not calibrated',
+      () => json([{ ...RACE, session_key: 9480 }]),
+      'This session has no calibrated model, so it cannot be simulated.',
+    ],
+    [
+      'failing',
+      () => json({ detail: 'down' }, 500),
+      'Could not check whether this race can be simulated.',
+    ],
+    [
+      'unreachable',
+      () => Promise.reject(new TypeError('down')),
+      'Could not check whether this race can be simulated.',
+    ],
+  ] as const)('offers no simulation when the races are %s', async (_, races, notice) => {
+    renderView({ ...CONTROLS, [RACES_CHECK]: races })
+    const strategy = region('Strategy')
+
+    expect(await strategy.findByText(notice)).toBeInTheDocument()
+    expect(strategy.queryByRole('button', { name: 'Simulate this race' })).toBeNull()
+    expect(strategy.getByRole('button', { name: 'Ask the assistant' })).toBeEnabled()
+  })
+
+  it('stops checking the races when it unmounts', async () => {
+    const { requests, unmount } = renderView({ ...CONTROLS, [RACES_CHECK]: abortable })
+
+    await act(async () => unmount())
+
+    expect(requests.map((request) => [described(request), request.signal.aborted])).toEqual([
+      [RACES_CHECK, true],
+    ])
+  })
+
+  it('offers no simulation while it checks the races', () => {
+    renderView({ ...CONTROLS, [RACES_CHECK]: () => new Promise(() => {}) })
+    const strategy = region('Strategy')
+
+    expect(strategy.queryByRole('button', { name: 'Simulate this race' })).toBeNull()
+    expect(strategy.queryByText(/no calibrated model|Could not check/)).toBeNull()
   })
 
   it('pauses, resumes and changes the speed through the API', async () => {
@@ -230,13 +294,11 @@ describe('ReplayView', () => {
       expect(screen.getByRole('button', { name: '20x' })).toHaveAttribute('aria-pressed', 'true'),
     )
     expect(screen.getByText('1 second here is 20 seconds of session')).toBeInTheDocument()
-    expect(requests.map((request) => `${request.method} ${new URL(request.url).pathname}`)).toEqual(
-      [
-        'POST /api/replays/replay-1/pause',
-        'POST /api/replays/replay-1/resume',
-        'PUT /api/replays/replay-1/speed',
-      ],
-    )
+    expect(controlRequests(requests).map(described)).toEqual([
+      'POST /api/replays/replay-1/pause',
+      'POST /api/replays/replay-1/resume',
+      'PUT /api/replays/replay-1/speed',
+    ])
   })
 
   it('says real time at 1x', () => {
@@ -320,11 +382,11 @@ describe('ReplayView', () => {
 
     fireEvent.change(screen.getByLabelText('Lap'), { target: { value: '30' } })
     fireEvent.click(screen.getByRole('button', { name: 'Go to lap' }))
-    await vi.waitFor(() => expect(requests).toHaveLength(1))
+    await vi.waitFor(() => expect(controlRequests(requests)).toHaveLength(1))
     await emit(stream, replayReset(30, 5_400), position(1, 1))
 
-    const [request] = requests
-    expect(`${request?.method} ${new URL(request?.url ?? '').pathname}`).toBe(
+    const [request] = controlRequests(requests)
+    expect(request === undefined ? null : described(request)).toBe(
       'POST /api/replays/replay-1/seek',
     )
     expect(await request?.json()).toEqual({ lap_number: 30 })
@@ -364,8 +426,8 @@ describe('ReplayView', () => {
     fireEvent.change(lapField, { target: { value: '12' } })
     fireEvent.submit(lapField)
 
-    await vi.waitFor(() => expect(requests).toHaveLength(1))
-    expect(await requests[0]?.json()).toEqual({ lap_number: 12 })
+    await vi.waitFor(() => expect(controlRequests(requests)).toHaveLength(1))
+    expect(await controlRequests(requests)[0]?.json()).toEqual({ lap_number: 12 })
   })
 
   it('shows no lap to go to in a session without laps', () => {

@@ -25,9 +25,11 @@ const HTTP_NOT_FOUND = 404
 interface Props {
   client: ApiClient
   openStream: OpenEventStream
+  onSimulate(sessionKey: number): void
+  onAsk(): void
 }
 
-export function ReplayScreen({ client, openStream }: Readonly<Props>) {
+export function ReplayScreen({ client, openStream, onSimulate, onAsk }: Readonly<Props>) {
   const [screen, setScreen] = useState<ScreenState>(CHOOSING)
 
   const start = (sessionKey: number, speed: ReplaySpeed) => {
@@ -55,6 +57,8 @@ export function ReplayScreen({ client, openStream }: Readonly<Props>) {
         replay={screen.replay}
         entry={screen.entry}
         onLeave={() => leave(screen.replay.replay_id)}
+        onSimulate={onSimulate}
+        onAsk={onAsk}
       />
     )
   }

@@ -12,6 +12,7 @@ import {
   json,
   RACE,
   RACE_MODEL,
+  REPLAY,
   SESSION,
 } from './testing.ts'
 
@@ -22,6 +23,7 @@ const API = {
   'GET /api/races/9472': () => json(RACE_MODEL),
   'GET /api/sessions/9472': () => json(ENTRY),
   'GET /api/assistant': () => json(ASSISTANT),
+  'POST /api/replays': () => json(REPLAY, 201),
 }
 
 function renderApp(hash = '') {
@@ -92,6 +94,25 @@ describe('App', () => {
 
     expect(await screen.findByRole('button', { name: 'Start replay' })).toBeVisible()
     expect(count(requests, '/api/sessions')).toBe(1)
+  })
+
+  it("opens the Simulator on the replayed race and the Assistant from the replay's panel", async () => {
+    renderApp()
+    fireEvent.click(await screen.findByRole('button', { name: 'Start replay' }))
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Simulate this race' }))
+
+    expect(await screen.findByRole('tab', { name: 'Simulator', selected: true })).toBeVisible()
+    expect(window.location.hash).toBe('#/simulator')
+    expect(await screen.findByRole('combobox', { name: 'Race' })).toHaveValue(
+      String(ENTRY.session_key),
+    )
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Replay' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Ask the assistant' }))
+
+    expect(await screen.findByRole('tab', { name: 'Assistant', selected: true })).toBeVisible()
+    expect(window.location.hash).toBe('#/assistant')
   })
 
   it('moves between tabs with the arrows, Home and End, and focuses the one it opens', async () => {
