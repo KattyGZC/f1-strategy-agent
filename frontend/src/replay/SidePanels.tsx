@@ -81,29 +81,3 @@ export function RaceControlFeed({ messages }: Readonly<{ messages: readonly Race
     </section>
   )
 }
-
-export function StrategyPanel() {
-  return (
-    <section className="strategy" aria-label="Strategy, coming soon">
-      <div className="panel-head">
-        <div className="segmented">
-          <button type="button" className="chip" disabled>
-            What if...
-          </button>
-          <button type="button" className="chip" disabled>
-            Ask the strategist
-          </button>
-        </div>
-        <span className="label">Coming soon</span>
-      </div>
-      <p className="muted">
-        Change the weather, the track temperature, the tyres or the pit plan and see the predicted
-        lap times next to what really happened, or ask a question about this race.
-      </p>
-      <label className="ask">
-        <span className="label">Ask about this race</span>
-        <input type="text" disabled placeholder="Not available yet" />
-      </label>
-    </section>
-  )
-}

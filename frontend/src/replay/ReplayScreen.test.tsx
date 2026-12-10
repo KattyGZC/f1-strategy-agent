@@ -39,7 +39,12 @@ function renderScreen(routes: Record<string, Route> = API) {
   const api = fakeApi(routes)
   const streams = fakeStreams()
   render(
-    <ReplayScreen client={createApiClient(API_ORIGIN, api.fetchImpl)} openStream={streams.open} />,
+    <ReplayScreen
+      client={createApiClient(API_ORIGIN, api.fetchImpl)}
+      openStream={streams.open}
+      onSimulate={() => {}}
+      onAsk={() => {}}
+    />,
   )
   return { requests: api.requests, streams: streams.streams }
 }
@@ -248,6 +253,8 @@ describe('ReplayScreen', () => {
       <ReplayScreen
         client={createApiClient(API_ORIGIN, api.fetchImpl)}
         openStream={fakeStreams().open}
+        onSimulate={() => {}}
+        onAsk={() => {}}
       />,
     )
     expect(screen.getByText('Loading the sessions...')).toBeInTheDocument()

@@ -14,7 +14,7 @@ import {
   abortable,
   type Route,
 } from '../testing.ts'
-import { SimulatorScreen } from './SimulatorScreen.tsx'
+import { SimulatorScreen, type RaceRequest } from './SimulatorScreen.tsx'
 
 const JEDDAH = {
   ...RACE,
@@ -44,10 +44,13 @@ const API: Record<string, Route> = {
   'POST /api/simulations': () => json(SIMULATION),
 }
 
-function renderScreen(routes: Record<string, Route> = API) {
+function renderScreen(routes: Record<string, Route> = API, request: RaceRequest | null = null) {
   const api = fakeApi(routes)
-  const view = render(<SimulatorScreen client={createApiClient(API_ORIGIN, api.fetchImpl)} />)
-  return { requests: api.requests, unmount: view.unmount }
+  const client = createApiClient(API_ORIGIN, api.fetchImpl)
+  const view = render(<SimulatorScreen client={client} request={request} />)
+  const ask = (next: RaceRequest | null) =>
+    view.rerender(<SimulatorScreen client={client} request={next} />)
+  return { requests: api.requests, unmount: view.unmount, ask }
 }
 
 function paths(requests: Request[]) {
@@ -68,6 +71,39 @@ async function sentBody(requests: Request[]) {
 }
 
 describe('SimulatorScreen', () => {
+  it('opens on the race another screen asked for', async () => {
+    renderScreen(API, { sessionKey: JEDDAH.session_key })
+
+    expect(await screen.findByRole('combobox', { name: 'Race' })).toHaveValue('9480')
+  })
+
+  it('opens on the first race when the race asked for is not calibrated', async () => {
+    renderScreen(API, { sessionKey: 1 })
+
+    expect(await screen.findByRole('combobox', { name: 'Race' })).toHaveValue('9472')
+  })
+
+  it('chooses a race asked for again after the viewer chose another', async () => {
+    const { ask } = renderScreen(API, { sessionKey: JEDDAH.session_key })
+    const race = await screen.findByRole('combobox', { name: 'Race' })
+    fireEvent.change(race, { target: { value: '9472' } })
+    expect(race).toHaveValue('9472')
+
+    ask({ sessionKey: JEDDAH.session_key })
+
+    expect(race).toHaveValue('9480')
+  })
+
+  it('keeps the chosen race when a race asked for is not calibrated', async () => {
+    const { ask } = renderScreen()
+    const race = await screen.findByRole('combobox', { name: 'Race' })
+    fireEvent.change(race, { target: { value: '9480' } })
+
+    ask({ sessionKey: 1 })
+
+    expect(race).toHaveValue('9480')
+  })
+
   it('opens on the first calibrated race with its model', async () => {
     renderScreen()
 

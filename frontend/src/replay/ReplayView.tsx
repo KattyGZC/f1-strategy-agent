@@ -6,7 +6,8 @@ import { DriverCard } from './DriverCard.tsx'
 import { EMPTY_REPLAY, foldBatch, towerRows } from './fold.ts'
 import { PlaybackBar } from './PlaybackBar.tsx'
 import { RaceHeader } from './RaceHeader.tsx'
-import { CircuitCard, RaceControlFeed, StrategyPanel, WeatherPanel } from './SidePanels.tsx'
+import { CircuitCard, RaceControlFeed, WeatherPanel } from './SidePanels.tsx'
+import { StrategyLinks } from './StrategyLinks.tsx'
 import { CONNECTING, watchReplay, type OpenEventStream, type StreamLink } from './stream.ts'
 import { TimingTower } from './TimingTower.tsx'
 import { usePlayback } from './usePlayback.ts'
@@ -19,9 +20,19 @@ interface Props {
   replay: Schemas['ReplayResponse']
   entry: Schemas['SessionEntryResponse']
   onLeave(): void
+  onSimulate(sessionKey: number): void
+  onAsk(): void
 }
 
-export function ReplayView({ client, openStream, replay, entry, onLeave }: Readonly<Props>) {
+export function ReplayView({
+  client,
+  openStream,
+  replay,
+  entry,
+  onLeave,
+  onSimulate,
+  onAsk,
+}: Readonly<Props>) {
   const [state, dispatch] = useReducer(foldBatch, EMPTY_REPLAY)
   const [link, setLink] = useState<StreamLink>(CONNECTING)
   const [selected, setSelected] = useState<number | null>(null)
@@ -63,7 +74,12 @@ export function ReplayView({ client, openStream, replay, entry, onLeave }: Reado
           {followed === undefined ? null : (
             <DriverCard driver={followed.driver} timing={followed.timing} />
           )}
-          <StrategyPanel />
+          <StrategyLinks
+            client={client}
+            sessionKey={entry.session_key}
+            onSimulate={onSimulate}
+            onAsk={onAsk}
+          />
         </div>
         <aside className="replay-side">
           <CircuitCard circuit={entry.circuit_short_name} />

@@ -11,11 +11,18 @@ type Race = components['schemas']['RaceResponse']
 type ListState =
   { kind: 'loading' } | { kind: 'loaded'; races: Race[] } | { kind: 'failed'; message: string }
 
-interface Props {
-  client: ApiClient
+/** A race another screen asked the Simulator to open; each request is a new object, so the same
+ * race asked twice is chosen again. */
+export interface RaceRequest {
+  sessionKey: number
 }
 
-export function SimulatorScreen({ client }: Readonly<Props>) {
+interface Props {
+  client: ApiClient
+  request: RaceRequest | null
+}
+
+export function SimulatorScreen({ client, request }: Readonly<Props>) {
   const [list, setList] = useState<ListState>({ kind: 'loading' })
 
   useEffect(() => {
@@ -51,7 +58,7 @@ export function SimulatorScreen({ client }: Readonly<Props>) {
       return first === undefined ? (
         <p className="notice">No race is calibrated yet. Run make calibrate first.</p>
       ) : (
-        <Simulator client={client} races={[first, ...rest]} />
+        <Simulator client={client} races={[first, ...rest]} request={request} />
       )
     }
   }
@@ -60,10 +67,16 @@ export function SimulatorScreen({ client }: Readonly<Props>) {
 interface SimulatorProps {
   client: ApiClient
   races: readonly [Race, ...Race[]]
+  request: RaceRequest | null
 }
 
-function Simulator({ client, races }: Readonly<SimulatorProps>) {
-  const [chosen, setChosen] = useState<Race>(races[0])
+function Simulator({ client, races, request }: Readonly<SimulatorProps>) {
+  const [chosen, setChosen] = useState<Race>(() => requested(races, request) ?? races[0])
+  const [handled, setHandled] = useState(request)
+  if (request !== handled) {
+    setHandled(request)
+    setChosen(requested(races, request) ?? chosen)
+  }
 
   return (
     <div className="simulator">
@@ -94,4 +107,11 @@ function Simulator({ client, races }: Readonly<SimulatorProps>) {
       <RaceSetup key={chosen.session_key} client={client} race={chosen} />
     </div>
   )
+}
+
+/** Undefined when nothing was asked, or the race asked for is not calibrated. */
+function requested(races: readonly Race[], request: RaceRequest | null): Race | undefined {
+  return request === null
+    ? undefined
+    : races.find((race) => race.session_key === request.sessionKey)
 }
