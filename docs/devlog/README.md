@@ -41,6 +41,7 @@ Entries are written with the `devlog` skill (`.claude/skills/devlog/`) at the en
 | 2026-12-07 | [03. Phase 6: search_rules and the cited article](2026-12-07-03-phase-6-search-rules.md) |
 | 2026-12-08 | [01. Phase 6: the budget and concurrent answers](2026-12-08-01-phase-6-budget.md) |
 | 2026-12-10 | [01. Phase 6: the answers' edge and the answer log](2026-12-10-01-phase-6-edge-and-answer-log.md) |
+| 2026-12-10 | [02. The replay's strategy panel opens the Simulator and the Assistant](2026-12-10-02-replay-strategy-links.md) |
 
 ## Template
 
