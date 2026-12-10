@@ -1,12 +1,14 @@
 #!/usr/bin/env sh
-# Checks the edge of a running stack against ADR 0016, ADR 0017, ADR 0019 and ADR 0020: request
-# ids, error shape, limits, security headers, caching and fonts, through nginx. The bursts run
-# last, since each leaves the address throttled for a moment; the simulator's runs first, too
-# small to reach the API's zone.
+# Checks the edge of a running stack against ADR 0016, ADR 0017, ADR 0019, ADR 0020 and ADR 0022:
+# request ids, error shape, limits, security headers, caching, fonts and the answers' stream,
+# through nginx. The bursts run last, since each leaves the address throttled for a moment; the
+# simulator's and the answers' run first, too small to reach the API's zone.
 set -eu
 
 base="$1"
 logs="$2"
+nginx_config="$3"
+answer_timeout="$4"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 failures=0
@@ -117,6 +119,17 @@ expect_request_id "large body"
 expect_error_body payload_too_large "large body"
 expect_security_headers "large body"
 
+# An answer cannot stream here without model credits, so its location is read from the running
+# nginx's configuration.
+answers="$(eval "$nginx_config" | sed -n '\|location = /api/answers {|,/}/p')"
+answer_timeout_s="$(eval "$answer_timeout" | tr -d '\r')"
+read_timeout_s="$(echo "$answers" | sed -n 's/^ *proxy_read_timeout \([0-9]*\)s;$/\1/p')"
+[ -n "$answers" ] || fail "answers: nginx has no location for /api/answers"
+echo "$answers" | grep -q '^ *proxy_buffering off;$' || fail "answers: the stream is buffered"
+awk -v read="$read_timeout_s" -v answer="$answer_timeout_s" \
+  'BEGIN { exit !(read != "" && answer != "" && read + 0 > answer + 0) }' \
+  || fail "answers: read timeout '$read_timeout_s' s is not above the answer's '$answer_timeout_s' s"
+
 # Sends $3 requests to $2 at once, with the body $4 when there is one, and checks the first
 # that was rate limited; $1 names the burst.
 burst() {
@@ -150,6 +163,8 @@ burst() {
 # Escaped for a curl config file; any body will do, since nginx limits before the API reads it.
 simulation='{\"session_key\": 1, \"strategies\": []}'
 burst "simulations burst" /api/simulations 20 "$simulation"
+sleep 1
+burst "answers burst" /api/answers 6 '{\"question\": \"edge\"}'
 sleep 1
 burst "api burst" /api/health 150
 
