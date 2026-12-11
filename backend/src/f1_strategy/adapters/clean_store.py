@@ -66,7 +66,7 @@ from f1_strategy.domain.lap_time_model import (
     NotCalibratedReason,
     TrackTemperature,
 )
-from f1_strategy.domain.openf1 import SessionName, SessionType
+from f1_strategy.domain.openf1 import GRID_SESSION, SessionName, SessionType
 from f1_strategy.domain.pit_loss import PitLoss, PitStopExclusion, PitStopExclusionReason
 
 type Pool = AsyncConnectionPool[AsyncConnection[TupleRow]]
@@ -192,8 +192,13 @@ RACE_LISTING_QUERY = """
     LIMIT %(limit)s
 """
 RACE_HEADER_QUERY = """
-    SELECT s.session_key, m.year, m.meeting_name, s.date_start
+    SELECT s.session_key, s.session_name, m.year, m.meeting_name, s.date_start
     FROM session s JOIN meeting m USING (meeting_key) WHERE s.session_key = %s
+"""
+# One session of each name per meeting (migration 0007).
+GRID_SESSION_QUERY = """
+    SELECT grid.session_key FROM session asked JOIN session grid USING (meeting_key)
+    WHERE asked.session_key = %(session_key)s AND grid.session_name = %(grid_session_name)s
 """
 LAPS_WHERE = """
     session_key = %(session_key)s AND driver_number = %(driver_number)s
@@ -235,9 +240,18 @@ class RaceListings:
 @dataclass(frozen=True)
 class RaceHeader:
     session_key: int
+    session_name: SessionName
     year: int
     meeting_name: str
     date_start: datetime
+
+
+@dataclass(frozen=True)
+class StartingGridRows:
+    """The grid as the qualifying session that set it holds it, with that session's drivers."""
+
+    drivers: tuple[DriverSession, ...]
+    slots: tuple[StartingGrid, ...]
 
 
 @dataclass(frozen=True)
@@ -245,7 +259,7 @@ class RaceClassification:
     race: RaceHeader
     drivers: tuple[DriverSession, ...]
     results: tuple[SessionResult, ...]
-    starting_grid: tuple[StartingGrid, ...]
+    starting_grid: StartingGridRows
 
 
 @dataclass(frozen=True)
@@ -708,7 +722,7 @@ class PostgresRaceFacts:
                 race,
                 drivers=await read(DriverSession, "driver_session", ("driver_number",)),
                 results=await read(SessionResult, "session_result", ("driver_number",)),
-                starting_grid=await read(StartingGrid, "starting_grid", ("driver_number",)),
+                starting_grid=await _starting_grid(connection, race),
             )
 
     async def driver_race(self, session_key: int, driver_number: int) -> DriverRace | None:
@@ -791,9 +805,29 @@ async def _tool_read(pool: Pool) -> AsyncIterator[AsyncConnection[TupleRow]]:
 async def _race_header(
     connection: AsyncConnection[TupleRow], session_key: int
 ) -> RaceHeader | None:
+    await _register_enums(connection, CATALOG_ENUM_TYPES)
     async with connection.cursor(row_factory=class_row(RaceHeader)) as cursor:
         await cursor.execute(RACE_HEADER_QUERY, [session_key])
         return await cursor.fetchone()
+
+
+async def _starting_grid(
+    connection: AsyncConnection[TupleRow], race: RaceHeader
+) -> StartingGridRows:
+    """Empty when the clean model lacks the session that set the grid."""
+    parameters = {
+        "session_key": race.session_key,
+        "grid_session_name": GRID_SESSION[race.session_name],
+    }
+    cursor = await connection.execute(GRID_SESSION_QUERY, parameters)
+    grid_session = await cursor.fetchone()
+    if grid_session is None:
+        return StartingGridRows((), ())
+    read = _SessionReader(connection, int(grid_session[0]))
+    return StartingGridRows(
+        drivers=await read(DriverSession, "driver_session", ("driver_number",)),
+        slots=await read(StartingGrid, "starting_grid", ("driver_number",)),
+    )
 
 
 class _DriverReader:

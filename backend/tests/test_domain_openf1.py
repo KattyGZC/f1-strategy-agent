@@ -3,12 +3,14 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from f1_strategy.domain.openf1 import (
+    GRID_SESSION,
     Endpoint,
     JsonObject,
     OpenF1PayloadError,
     Param,
     RawRequest,
     Session,
+    SessionName,
     SessionType,
     chosen_sessions,
     drivers_request,
@@ -310,3 +312,13 @@ def test_parse_driver_numbers_dedupes_and_sorts() -> None:
 def test_parse_driver_numbers_rejects_a_missing_number() -> None:
     with pytest.raises(OpenF1PayloadError, match="driver_number must be an integer, got None"):
         parse_driver_numbers([{"session_key": RACE_KEY}])
+
+
+def test_every_session_names_the_qualifying_that_set_its_grid() -> None:
+    assert dict(GRID_SESSION) == {
+        SessionName.QUALIFYING: SessionName.QUALIFYING,
+        SessionName.SPRINT_QUALIFYING: SessionName.SPRINT_QUALIFYING,
+        SessionName.GRAND_PRIX: SessionName.QUALIFYING,
+        SessionName.SPRINT: SessionName.SPRINT_QUALIFYING,
+    }
+    assert set(GRID_SESSION) == set(SessionName)

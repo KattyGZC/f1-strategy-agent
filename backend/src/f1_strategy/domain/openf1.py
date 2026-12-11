@@ -2,6 +2,7 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
+from types import MappingProxyType
 from urllib.parse import quote
 
 type JsonValue = bool | int | float | str | list[JsonValue] | dict[str, JsonValue] | None
@@ -39,6 +40,18 @@ class SessionName(StrEnum):
     SPRINT_QUALIFYING = "Sprint Qualifying"
     GRAND_PRIX = "Race"
     SPRINT = "Sprint"
+
+
+# OpenF1 publishes a race's starting grid under the qualifying session that set it, so the race
+# asked for it answers nothing (ADR 0006).
+GRID_SESSION: Mapping[SessionName, SessionName] = MappingProxyType(
+    {
+        SessionName.QUALIFYING: SessionName.QUALIFYING,
+        SessionName.SPRINT_QUALIFYING: SessionName.SPRINT_QUALIFYING,
+        SessionName.GRAND_PRIX: SessionName.QUALIFYING,
+        SessionName.SPRINT: SessionName.SPRINT_QUALIFYING,
+    }
+)
 
 
 class Param(StrEnum):
