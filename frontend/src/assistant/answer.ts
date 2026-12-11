@@ -14,10 +14,17 @@ export interface Step {
   status: Schemas['StepStatus']
 }
 
+export interface Declined {
+  reason: Schemas['DeclineReason']
+  suggestionId: Schemas['SuggestionId']
+}
+
 export type Ending =
   | { kind: 'streaming' }
   | { kind: 'done'; outcome: Schemas['AnswerOutcome'] }
   | { kind: 'failed'; message: string }
+  /** The budget is spent; `resumesAt` is null when the provider's own limit paused it (ADR 0022). */
+  | { kind: 'paused'; resumesAt: string | null }
 
 export interface Answer {
   question: string
@@ -25,7 +32,7 @@ export interface Answer {
   pieces: readonly Piece[]
   /** Each citation's source, by its number; the API sends it the first time the number appears. */
   sources: ReadonlyMap<number, Source>
-  declined: Schemas['DeclineReason'] | null
+  declined: Declined | null
   ending: Ending
 }
 
@@ -34,6 +41,7 @@ export type AnswerAction =
   | { kind: 'event'; event: AnswerEvent }
   | { kind: 'ended' }
   | { kind: 'failed'; message: string }
+  | { kind: 'paused'; resumesAt: string | null }
 
 export const CUT_OFF = 'the connection closed before the answer ended; ask again'
 
@@ -52,6 +60,8 @@ export function reduceAnswer(answer: Answer | null, action: AnswerAction): Answe
       return { ...answer, ending: { kind: 'failed', message: CUT_OFF } }
     case 'failed':
       return { ...answer, ending: { kind: 'failed', message: action.message } }
+    case 'paused':
+      return { ...answer, ending: { kind: 'paused', resumesAt: action.resumesAt } }
   }
 }
 
@@ -82,14 +92,16 @@ function withEvent(answer: Answer, event: AnswerEvent): Answer {
             : new Map([...answer.sources, [event.number, event.source]]),
       }
     case 'declined':
-      return { ...answer, declined: event.reason }
+      return { ...answer, declined: { reason: event.reason, suggestionId: event.suggestion_id } }
     case 'done':
       return { ...answer, ending: { kind: 'done', outcome: event.outcome } }
     case 'error':
-      return {
-        ...answer,
-        ending: { kind: 'failed', message: withRequestId(event.detail, event.request_id) },
-      }
+      return event.code === 'assistant_paused'
+        ? { ...answer, ending: { kind: 'paused', resumesAt: null } }
+        : {
+            ...answer,
+            ending: { kind: 'failed', message: withRequestId(event.detail, event.request_id) },
+          }
   }
 }
 

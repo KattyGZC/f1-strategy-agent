@@ -9,6 +9,7 @@ import '@fontsource/titillium-web/900.css'
 
 import { createApiClient } from './api/client.ts'
 import App from './App.tsx'
+import { exampleLoader } from './assistant/recording.ts'
 import './App.css'
 
 const root = document.getElementById('root')
@@ -21,6 +22,7 @@ createRoot(root).render(
     <App
       apiClient={createApiClient(window.location.origin)}
       openStream={(path) => new EventSource(new URL(path, window.location.origin))}
+      loadExample={exampleLoader(window.location.origin)}
     />
   </StrictMode>,
 )

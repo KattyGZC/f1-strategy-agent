@@ -1,4 +1,5 @@
 import type { components } from './api/schema.ts'
+import type { Recording } from './assistant/recording.ts'
 import type { EventStream, OpenEventStream } from './replay/stream.ts'
 
 type Schemas = components['schemas']
@@ -355,6 +356,18 @@ export const RESULT_ROW: Schemas['RowSourceBody'] = {
     gap_to_leader_s: null,
     dnf: false,
   },
+}
+
+/** A small hand-made recording: a step, its prose and citation, at the times they arrived. */
+export const RECORDING: Recording = {
+  question: SUGGESTION.question,
+  events: [
+    { at_ms: 0, event: { kind: 'step', step: 1, tool: 'race_results', status: 'running' } },
+    { at_ms: 800, event: { kind: 'step', step: 1, tool: 'race_results', status: 'done' } },
+    { at_ms: 1500, event: { kind: 'text', delta: 'Hamilton won' } },
+    { at_ms: 1500, event: { kind: 'citation', number: 1, source: RESULT_ROW } },
+    { at_ms: 2000, event: { kind: 'done', outcome: 'answered' } },
+  ],
 }
 
 /** An event as the API writes it on the stream (ADR 0023). */

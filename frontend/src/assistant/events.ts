@@ -6,6 +6,10 @@ export type AnswerEvent = components['schemas']['AnswerEventBody']
 const KINDS: ReadonlySet<string> = new Set(ANSWER_EVENT_KINDS)
 const FIELD = /^([^:]*):? ?(.*)$/
 
+export function isAnswerEventKind(kind: unknown): kind is AnswerEvent['kind'] {
+  return typeof kind === 'string' && KINDS.has(kind)
+}
+
 /** The stream broke its own format: the answer cannot be trusted past this point. */
 export class InvalidStreamError extends Error {}
 
@@ -68,7 +72,7 @@ function parse(message: string): AnswerEvent | null {
   if (data.length === 0) {
     return null
   }
-  if (!KINDS.has(name)) {
+  if (!isAnswerEventKind(name)) {
     throw new InvalidStreamError(`the answer sent an event of unknown kind ${name}`)
   }
   let payload: unknown

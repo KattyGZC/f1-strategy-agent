@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 
 import type { ApiClient } from './api/client.ts'
 import { AssistantScreen } from './assistant/AssistantScreen.tsx'
+import type { LoadExample } from './assistant/recording.ts'
 import { HealthStatus } from './HealthStatus.tsx'
 import { ReplayScreen } from './replay/ReplayScreen.tsx'
 import type { OpenEventStream } from './replay/stream.ts'
@@ -12,9 +13,10 @@ import { SimulatorScreen, type RaceRequest } from './simulator/SimulatorScreen.t
 interface Props {
   apiClient: ApiClient
   openStream: OpenEventStream
+  loadExample: LoadExample
 }
 
-export default function App({ apiClient, openStream }: Readonly<Props>) {
+export default function App({ apiClient, openStream, loadExample }: Readonly<Props>) {
   const [screen, openScreen] = useScreen()
   // Every panel exists, so each tab controls one; a screen mounts when first opened and stays,
   // so a replay keeps playing while the simulator is open.
@@ -39,7 +41,7 @@ export default function App({ apiClient, openStream }: Readonly<Props>) {
       />
     ),
     simulator: <SimulatorScreen client={apiClient} request={raceRequest} />,
-    assistant: <AssistantScreen client={apiClient} />,
+    assistant: <AssistantScreen client={apiClient} loadExample={loadExample} />,
   }
 
   return (

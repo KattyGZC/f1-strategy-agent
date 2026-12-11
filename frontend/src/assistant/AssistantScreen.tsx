@@ -3,10 +3,12 @@ import { useEffect, useState } from 'react'
 import type { ApiClient } from '../api/client.ts'
 import { failureMessage, UNREACHABLE } from '../api/errors.ts'
 import type { components } from '../api/schema.ts'
-import { AnswerView } from './AnswerView.tsx'
+import { AnswerPanel } from './AnswerPanel.tsx'
 import { AskForm } from './AskForm.tsx'
+import { DeclinedOffer } from './DeclinedOffer.tsx'
 import { ASSISTANT_STATE_NOTICE } from './labels.ts'
-import { SourcePanel } from './SourcePanel.tsx'
+import { PausedAssistant } from './PausedAssistant.tsx'
+import type { LoadExample } from './recording.ts'
 import { useAnswer } from './useAnswer.ts'
 
 type Schemas = components['schemas']
@@ -18,9 +20,10 @@ type StatusState =
 
 interface Props {
   client: ApiClient
+  loadExample: LoadExample
 }
 
-export function AssistantScreen({ client }: Readonly<Props>) {
+export function AssistantScreen({ client, loadExample }: Readonly<Props>) {
   const [status, setStatus] = useState<StatusState>({ kind: 'loading' })
 
   useEffect(() => {
@@ -52,9 +55,17 @@ export function AssistantScreen({ client }: Readonly<Props>) {
         </p>
       )
     case 'loaded': {
-      const { state, question_max_chars: maxChars, suggestions } = status.status
+      const { state, question_max_chars: maxChars, suggestions, resumes_at } = status.status
+      if (state === 'paused') {
+        return <PausedAssistant resumesAt={resumes_at} loadExample={loadExample} />
+      }
       return state === 'available' && maxChars !== null ? (
-        <Assistant client={client} maxChars={maxChars} suggestions={suggestions} />
+        <Assistant
+          client={client}
+          maxChars={maxChars}
+          suggestions={suggestions}
+          loadExample={loadExample}
+        />
       ) : (
         <p className="notice">{ASSISTANT_STATE_NOTICE[state]}</p>
       )
@@ -66,12 +77,16 @@ interface AssistantProps {
   client: ApiClient
   maxChars: number
   suggestions: readonly Suggestion[]
+  loadExample: LoadExample
 }
 
-function Assistant({ client, maxChars, suggestions }: Readonly<AssistantProps>) {
+function Assistant({ client, maxChars, suggestions, loadExample }: Readonly<AssistantProps>) {
   const [answer, ask] = useAnswer(client)
   const [opened, setOpened] = useState<number | null>(null)
-  const source = opened === null ? undefined : answer?.sources.get(opened)
+
+  if (answer?.ending.kind === 'paused') {
+    return <PausedAssistant resumesAt={answer.ending.resumesAt} loadExample={loadExample} />
+  }
 
   const askNow = (question: string) => {
     setOpened(null)
@@ -94,12 +109,9 @@ function Assistant({ client, maxChars, suggestions }: Readonly<AssistantProps>) 
         onAsk={askNow}
       />
       {answer === null ? null : (
-        <div className="assistant-answer">
-          <AnswerView answer={answer} opened={opened} onCite={setOpened} />
-          {opened === null || source === undefined ? null : (
-            <SourcePanel number={opened} source={source} onClose={() => setOpened(null)} />
-          )}
-        </div>
+        <AnswerPanel answer={answer} opened={opened} onOpen={setOpened}>
+          <DeclinedOffer declined={answer.declined} suggestions={suggestions} onAsk={askNow} />
+        </AnswerPanel>
       )}
     </div>
   )

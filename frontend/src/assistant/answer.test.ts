@@ -73,7 +73,7 @@ describe('reduceAnswer', () => {
       ),
     ).toEqual({
       ...STREAMING,
-      declined: 'future_race',
+      declined: { reason: 'future_race', suggestionId: 'silverstone_winner' },
       ending: { kind: 'done', outcome: 'declined' },
     })
   })
@@ -88,6 +88,24 @@ describe('reduceAnswer', () => {
       ...STREAMING,
       pieces: [{ kind: 'text', text: 'Hamilton' }],
       ending: { kind: 'failed', message: 'too slow (request req-1)' },
+    })
+  })
+
+  it('ends paused, with no time to resume, when the spend limit of the provider stops it', () => {
+    const answer = fold(
+      { kind: 'text', delta: 'Hamilton' },
+      { kind: 'error', code: 'assistant_paused', detail: 'paused', request_id: 'req-2' },
+    )
+
+    expect(answer?.ending).toEqual({ kind: 'paused', resumesAt: null })
+  })
+
+  it('ends paused until the time a refused request names', () => {
+    const resumesAt = '2026-12-11T00:00:00Z'
+
+    expect(reduceAnswer(fold(), { kind: 'paused', resumesAt })?.ending).toEqual({
+      kind: 'paused',
+      resumesAt,
     })
   })
 
