@@ -173,12 +173,14 @@ class RaceResults:
         classification = await self._facts.classification(request.session_key)
         if classification is None:
             return _not_loaded(request.session_key)
-        rows = _Rows(classification.race, classification.drivers)
+        results = _Rows(classification.race, classification.drivers)
+        grid = classification.starting_grid
+        grid_rows = _Rows(classification.race, grid.drivers)
         sources = (
-            *(rows.source(RowTable.SESSION_RESULT, result, ("driver_number",))
+            *(results.source(RowTable.SESSION_RESULT, result, ("driver_number",))
               for result in sorted(classification.results, key=_classified_order)),
-            *(rows.source(RowTable.STARTING_GRID, slot, ("driver_number",))
-              for slot in sorted(classification.starting_grid, key=lambda slot: slot.position)),
+            *(grid_rows.source(RowTable.STARTING_GRID, slot, ("driver_number",))
+              for slot in sorted(grid.slots, key=lambda slot: slot.position)),
         )  # fmt: skip
         if not sources:
             return Empty(
@@ -452,8 +454,9 @@ class DeclineQuestion:
 
 
 class _Rows:
-    """Row sources of one race, each with its driver's name and team. Every row read here has a
-    foreign key to `driver_session`, so its driver is always there."""
+    """Row sources of one race, each with its driver's name and team and under the session that
+    holds it. Every row read here has a foreign key to `driver_session`, so its driver is always
+    there, given the drivers of the row's own session."""
 
     def __init__(self, race: RaceHeader, drivers: Sequence[DriverSession]) -> None:
         self._race = race
@@ -466,7 +469,7 @@ class _Rows:
         skipped = {"session_key", *key_columns}
         return RowSource(
             table=table,
-            session_key=self._race.session_key,
+            session_key=columns["session_key"],
             meeting_name=self._race.meeting_name,
             year=self._race.year,
             key={column: columns[column] for column in key_columns},

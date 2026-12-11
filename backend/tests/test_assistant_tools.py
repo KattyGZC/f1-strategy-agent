@@ -75,13 +75,9 @@ from tests.simulated_race import CALIBRATION, HARD_ONLY, SOFT_THEN_HARD
 NOW = datetime(2026, 11, 25, 12, tzinfo=UTC)
 RACE_KEY = int(RACE)
 BAHRAIN = clean_session(sample(RACE).raw())
+BAHRAIN_QUALIFYING = clean_session(sample(QUALIFYING).raw())
+QUALIFYING_KEY = int(QUALIFYING)
 MAX_ROWS = 60
-GRID = (
-    StartingGrid(RACE_KEY, 1, 1, Decimal("89.179")),
-    StartingGrid(RACE_KEY, 16, 2, Decimal("89.407")),
-    StartingGrid(RACE_KEY, 11, 5, Decimal("89.537")),
-    StartingGrid(RACE_KEY, 55, 4, Decimal("89.505")),
-)
 DRIVERS: dict[int, dict[str, RowValue]] = {
     1: {"name_acronym": "VER", "full_name": "Max VERSTAPPEN", "team_name": "Red Bull Racing"},
     11: {"name_acronym": "PER", "full_name": "Sergio PEREZ", "team_name": "Red Bull Racing"},
@@ -91,7 +87,7 @@ DRIVERS: dict[int, dict[str, RowValue]] = {
 
 
 def as_session(session: CleanSession, session_key: int, after: timedelta) -> CleanSession:
-    """The same race under another key, later by `after`."""
+    """The same session under another key of its weekend, later by `after`."""
 
     def moved[T: CleanRow](rows: tuple[T, ...]) -> tuple[T, ...]:
         return tuple(replace(row, session_key=session_key) for row in rows)
@@ -121,6 +117,17 @@ def as_session(session: CleanSession, session_key: int, after: timedelta) -> Cle
     )
 
 
+def a_week_later(session: CleanSession, session_key: int, weeks: int) -> CleanSession:
+    """The same race on a weekend of its own, `weeks` later."""
+    moved = as_session(session, session_key, timedelta(days=7 * weeks))
+    meeting_key = session.meeting.meeting_key + weeks
+    return replace(
+        moved,
+        meeting=replace(moved.meeting, meeting_key=meeting_key),
+        session=replace(moved.session, meeting_key=meeting_key),
+    )
+
+
 @pytest.fixture
 def postgres_uri(postgres_server_uri: str) -> str:
     uri = fresh_database(postgres_server_uri)
@@ -144,8 +151,8 @@ async def load(pool: Pool, session: CleanSession) -> None:
 
 @pytest.fixture
 async def facts(pool: Pool) -> PostgresRaceFacts:
-    await load(pool, replace(BAHRAIN, starting_grid=GRID))
-    await load(pool, clean_session(sample(QUALIFYING).raw()))
+    await load(pool, BAHRAIN)
+    await load(pool, BAHRAIN_QUALIFYING)
     return PostgresRaceFacts(pool)
 
 
@@ -219,8 +226,11 @@ def result_row(result: SessionResult) -> RowSource:
 
 
 def grid_row(grid: StartingGrid) -> RowSource:
-    return bahrain_row(
+    return RowSource(
         RowTable.STARTING_GRID,
+        grid.session_key,
+        "Bahrain Grand Prix",
+        2024,
         {"driver_number": grid.driver_number},
         {
             **DRIVERS[grid.driver_number],
@@ -228,6 +238,10 @@ def grid_row(grid: StartingGrid) -> RowSource:
             "lap_duration": grid.lap_duration,
         },
     )
+
+
+def by_position(grid: tuple[StartingGrid, ...]) -> list[StartingGrid]:
+    return sorted(grid, key=lambda slot: slot.position)
 
 
 def test_each_tool_offers_the_json_schema_of_its_input() -> None:
@@ -245,7 +259,7 @@ def test_each_tool_offers_the_json_schema_of_its_input() -> None:
 async def test_find_races_lists_the_races_of_a_year_and_whether_each_is_calibrated(
     pool: Pool, facts: PostgresRaceFacts
 ) -> None:
-    later = as_session(BAHRAIN, 9480, timedelta(days=7))
+    later = a_week_later(BAHRAIN, 9480, weeks=1)
     await load(pool, later)
     calibration = Calibration(
         race_laps=57,
@@ -289,7 +303,7 @@ async def test_find_races_keeps_the_earliest_races_up_to_its_cap_and_counts_the_
     pool: Pool, facts: PostgresRaceFacts
 ) -> None:
     for week in (1, 2):
-        await load(pool, as_session(BAHRAIN, 9480 + week, timedelta(days=7 * week)))
+        await load(pool, a_week_later(BAHRAIN, 9480 + week, weeks=week))
 
     result = await FindRaces(facts, max_rows=1).run({})
 
@@ -338,10 +352,66 @@ async def test_race_results_give_the_classification_by_position_then_the_grid(
     assert result == Found(
         (
             *(block(result_row(by_driver[driver])) for driver in (1, 11, 55, 16)),
-            *(block(grid_row(row)) for row in sorted(GRID, key=lambda row: row.position)),
+            *(block(grid_row(row)) for row in by_position(BAHRAIN_QUALIFYING.starting_grid)),
         ),
         omitted_rows=0,
     )
+
+
+@pytest.mark.anyio
+async def test_a_sprint_takes_the_grid_its_own_qualifying_set(pool: Pool) -> None:
+    sprint_key, sprint_qualifying_key = RACE_KEY + 100, QUALIFYING_KEY + 100
+    last = max(slot.position for slot in BAHRAIN_QUALIFYING.starting_grid)
+    reversed_grid = tuple(
+        replace(slot, position=last + 1 - slot.position)
+        for slot in BAHRAIN_QUALIFYING.starting_grid
+    )
+    sprint_qualifying = as_session(
+        replace(BAHRAIN_QUALIFYING, starting_grid=reversed_grid),
+        sprint_qualifying_key,
+        timedelta(days=-1),
+    )
+    sprint = as_session(BAHRAIN, sprint_key, timedelta(days=-1))
+    await load(pool, BAHRAIN)
+    await load(pool, BAHRAIN_QUALIFYING)
+    await load(pool, named(sprint_qualifying, SessionName.SPRINT_QUALIFYING))
+    await load(pool, named(sprint, SessionName.SPRINT))
+    facts = PostgresRaceFacts(pool)
+
+    race = await RaceResults(facts, MAX_ROWS).run({"session_key": RACE_KEY})
+    sprint_result = await RaceResults(facts, MAX_ROWS).run({"session_key": sprint_key})
+
+    assert grid_sources(race) == [
+        grid_row(slot) for slot in by_position(BAHRAIN_QUALIFYING.starting_grid)
+    ]
+    assert grid_sources(sprint_result) == [
+        grid_row(replace(slot, session_key=sprint_qualifying_key))
+        for slot in by_position(reversed_grid)
+    ]
+
+
+@pytest.mark.anyio
+async def test_race_results_without_the_qualifying_session_give_no_grid(pool: Pool) -> None:
+    await load(pool, BAHRAIN)
+
+    result = await RaceResults(PostgresRaceFacts(pool), MAX_ROWS).run({"session_key": RACE_KEY})
+
+    assert isinstance(result, Found)
+    assert grid_sources(result) == []
+    assert len(result.blocks) == len(BAHRAIN.results)
+
+
+def named(session: CleanSession, name: SessionName) -> CleanSession:
+    return replace(session, session=replace(session.session, session_name=name))
+
+
+def grid_sources(result: Found | Empty | Rejected) -> list[RowSource]:
+    assert isinstance(result, Found)
+    return [
+        source
+        for source in (block.source for block in result.blocks)
+        if isinstance(source, RowSource) and source.table is RowTable.STARTING_GRID
+    ]
 
 
 @pytest.mark.anyio
@@ -367,7 +437,7 @@ async def test_race_results_are_cut_at_the_cap(facts: PostgresRaceFacts) -> None
 
 @pytest.mark.anyio
 async def test_race_results_of_a_session_without_them_say_so(pool: Pool) -> None:
-    await load(pool, replace(BAHRAIN, results=(), starting_grid=()))
+    await load(pool, replace(BAHRAIN, results=()))
 
     result = await RaceResults(PostgresRaceFacts(pool), MAX_ROWS).run({"session_key": RACE_KEY})
 
@@ -608,7 +678,7 @@ def readings_every_minute(count: int) -> tuple[Weather, ...]:
 
 async def calibrated(pool: Pool) -> PostgresRaceFacts:
     """Bahrain carrying the ten-lap calibration of `tests.simulated_race`, its driver 1 only."""
-    session = replace(BAHRAIN, starting_grid=GRID)
+    session = BAHRAIN
     await load(pool, session)
     calibration = replace(CALIBRATION, drivers=CALIBRATION.drivers[:1])
     fingerprint = Fingerprint(content_hash(session), CALIBRATION_VERSION)

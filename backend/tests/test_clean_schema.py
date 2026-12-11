@@ -383,6 +383,12 @@ def test_a_natural_key_is_stored_once(
     assert rejected.value.diag.constraint_name == constraint
 
 
+def test_a_meeting_holds_one_session_of_each_name(connection: psycopg.Connection) -> None:
+    with pytest.raises(errors.UniqueViolation) as rejected:
+        insert(connection, "session", {**SESSION, "session_key": SESSION_KEY + 1})
+    assert rejected.value.diag.constraint_name == "session_meeting_key_session_name_key"
+
+
 def test_unclassified_results_do_not_collide_on_position(connection: psycopg.Connection) -> None:
     insert(connection, "session_result", VALID["session_result"])
 
