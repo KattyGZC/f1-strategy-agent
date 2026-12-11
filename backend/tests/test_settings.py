@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from f1_strategy.adapters.settings import ApiSettings
+from f1_strategy.adapters.settings import ApiSettings, Settings
 
 API_VALUES: dict[str, object] = {
     "log_level": "INFO",
@@ -97,3 +97,30 @@ def test_the_keys_never_show_in_the_settings_repr() -> None:
 
     assert "sk-secret" not in repr(settings)
     assert "pa-secret" not in repr(settings)
+
+
+# Short, so the error's echo of its input could not cut them off.
+SECRETS = {"postgres_uri": "pg-secret", "voyage_api_key": "pa-secret"}
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        pytest.param(SECRETS, id="missing"),
+        pytest.param({**API_VALUES, "voyage_api_key": ["pa-secret"]}, id="secret-of-wrong-type"),
+    ],
+)
+def test_a_refused_api_setting_never_echoes_the_secrets(values: dict[str, object]) -> None:
+    with pytest.raises(ValidationError) as refused:
+        ApiSettings.model_validate(values)
+
+    assert "pg-secret" not in str(refused.value)
+    assert "pa-secret" not in str(refused.value)
+
+
+def test_a_refused_cli_setting_never_echoes_the_secrets() -> None:
+    with pytest.raises(ValidationError) as refused:
+        Settings.model_validate({**SECRETS, "mongo_uri": "mongo-secret"})
+
+    assert "pg-secret" not in str(refused.value)
+    assert "mongo-secret" not in str(refused.value)

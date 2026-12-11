@@ -3,7 +3,7 @@ from enum import StrEnum
 from typing import Self
 
 from pydantic import Field, HttpUrl, SecretStr, model_validator
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from f1_strategy.adapters.embeddings import MAX_TEXTS_PER_REQUEST
 from f1_strategy.adapters.observability import LogLevel
@@ -15,12 +15,19 @@ class ModelEffort(StrEnum):
     HIGH = "high"
 
 
-class PostgresSettings(BaseSettings):
+class EnvironmentSettings(BaseSettings):
+    """Settings read from the environment. A value that fails validation is not echoed in the
+    error, which the API logs at startup: the input holds the keys and the URIs' passwords."""
+
+    model_config = SettingsConfigDict(hide_input_in_errors=True)
+
+
+class PostgresSettings(EnvironmentSettings):
     postgres_uri: SecretStr
     postgres_connect_timeout_s: int = Field(gt=0)
 
 
-class VoyageSettings(BaseSettings):
+class VoyageSettings(EnvironmentSettings):
     """What `make embed` and the API's search of the regulations share: the same model must
     embed the chunks and the questions (ADR 0024)."""
 
