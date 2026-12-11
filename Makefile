@@ -5,7 +5,7 @@ UNEXPLAINED_SUPPRESSION := (\# noqa(: [A-Z0-9, ]+)?|\# type: ignore(\[[^]]*\])?|
 CLI := $(COMPOSE) run --build --rm backend python -m f1_strategy.adapters.cli
 MIGRATE := $(COMPOSE) run --build --rm backend python -m f1_strategy.adapters.migrate
 
-.PHONY: install check fast-check backend-static backend-check frontend-static frontend-check mutation edge-check openapi openapi-check format up down logs migrate ingest ingest-telemetry ingest-rules embed transform calibrate
+.PHONY: install check fast-check backend-static backend-check frontend-static frontend-check mutation edge-check assistant-eval openapi openapi-check format up down logs migrate ingest ingest-telemetry ingest-rules embed transform calibrate
 
 install:
 	cd backend && uv sync --locked
@@ -43,6 +43,10 @@ edge-check:
 	sh infra/edge-check.sh http://localhost:8080 "$(COMPOSE) logs --no-log-prefix backend" \
 		"$(COMPOSE) exec -T frontend nginx -T" \
 		"$(COMPOSE) exec -T backend printenv ASSISTANT_ANSWER_TIMEOUT_S"
+
+# Spends credits: run only when the author asks (phase 6 plan, T15). ONLY=... asks some questions.
+assistant-eval:
+	cd backend && uv run python -m tests.assistant_eval ask --base-url http://localhost:8080 		--logs-command "docker compose --env-file $(CURDIR)/.env -f $(CURDIR)/infra/compose.yaml logs --no-log-prefix backend" 		--out $(CURDIR)/.assistant-eval $(if $(ONLY),--only $(ONLY))
 
 openapi:
 	cd backend && uv run python -m f1_strategy.adapters.http.openapi > ../frontend/openapi.json
