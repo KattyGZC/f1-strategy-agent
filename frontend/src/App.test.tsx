@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 
 import { createApiClient } from './api/client.ts'
 import App from './App.tsx'
+import { exampleLoader } from './assistant/recording.ts'
 import {
   API_ORIGIN,
   ASSISTANT,
@@ -12,6 +13,7 @@ import {
   json,
   RACE,
   RACE_MODEL,
+  RECORDING,
   REPLAY,
   SESSION,
 } from './testing.ts'
@@ -24,13 +26,18 @@ const API = {
   'GET /api/sessions/9472': () => json(ENTRY),
   'GET /api/assistant': () => json(ASSISTANT),
   'POST /api/replays': () => json(REPLAY, 201),
+  'GET /assistant-example.json': () => json(RECORDING),
 }
 
-function renderApp(hash = '') {
+function renderApp(hash = '', routes: typeof API = API) {
   window.location.hash = hash
-  const api = fakeApi(API)
+  const api = fakeApi(routes)
   render(
-    <App apiClient={createApiClient(API_ORIGIN, api.fetchImpl)} openStream={fakeStreams().open} />,
+    <App
+      apiClient={createApiClient(API_ORIGIN, api.fetchImpl)}
+      openStream={fakeStreams().open}
+      loadExample={exampleLoader(API_ORIGIN, api.fetchImpl)}
+    />,
   )
   return api.requests
 }
@@ -68,6 +75,19 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { name: 'Ask about a past race' })).toBeVisible()
     expect(screen.getByRole('tab', { name: 'Assistant' })).toHaveAttribute('aria-selected', 'true')
     expect(count(requests, '/api/races')).toBe(0)
+  })
+
+  it('keeps the replay and the simulator working while the assistant is paused', async () => {
+    renderApp('#/assistant', {
+      ...API,
+      'GET /api/assistant': () => json({ ...ASSISTANT, state: 'paused', resumes_at: null }),
+    })
+
+    expect(await screen.findByText(RECORDING.question)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: 'Replay' }))
+    expect(await screen.findByRole('button', { name: 'Start replay' })).toBeVisible()
+    fireEvent.click(screen.getByRole('tab', { name: 'Simulator' }))
+    expect(await screen.findByRole('heading', { name: 'Compare race strategies' })).toBeVisible()
   })
 
   it('gives every tab the panel it controls', () => {

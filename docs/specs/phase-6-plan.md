@@ -157,9 +157,9 @@ Verification: `make check`, `make edge-check` on the stack. Files: `frontend/ngi
 
 #### T14. Refusals and the paused state in the tab
 
-- [ ] The `declined` event shows the reason and offers its suggestion with one tap.
-- [ ] The `paused` state: a short notice and the recorded example replayed with its timing (spec, criterion 9). The `disabled` state: a short notice. In both, the replay and simulator tabs keep working.
-- [ ] A test parses the recorded example with the generated event types. Until T15 records the real one, the test uses a small hand-made recording, and T15 replaces it.
+- [x] The `declined` event shows the reason and offers its suggestion with one tap.
+- [x] The `paused` state: a short notice and the recorded example replayed with its timing (spec, criterion 9). The `disabled` state: a short notice. In both, the replay and simulator tabs keep working.
+- [x] A test parses the recorded example with the generated event types. Until T15 records the real one, the test uses a small hand-made recording, and T15 replaces it.
 
 Verification: `make check`. Files: `frontend/src/assistant/`, `frontend/public/`. Size M. Depends on T5 and T12.
 

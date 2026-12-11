@@ -39,6 +39,12 @@ async function stream(
       parseAs: 'stream',
       signal,
     })
+    if (error?.code === 'assistant_paused') {
+      const resumesAt =
+        'resumes_at' in error && typeof error.resumes_at === 'string' ? error.resumes_at : null
+      dispatch({ kind: 'paused', resumesAt })
+      return
+    }
     if (!data) {
       dispatch({ kind: 'failed', message: failureMessage(error, response) })
       return

@@ -1136,6 +1136,13 @@ main {
   color: var(--muted);
 }
 
+.declined-offer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+}
+
 .answer-failed {
   color: var(--flag-red);
 }

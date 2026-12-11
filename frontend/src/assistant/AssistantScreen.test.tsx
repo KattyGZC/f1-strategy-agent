@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { createApiClient } from '../api/client.ts'
 import type { components } from '../api/schema.ts'
@@ -11,6 +11,7 @@ import {
   fakeApi,
   json,
   ONE_STOP,
+  RECORDING,
   REJECTED,
   RESULT_ROW,
   SUGGESTION,
@@ -19,14 +20,37 @@ import {
 } from '../testing.ts'
 import { CUT_OFF } from './answer.ts'
 import { AssistantScreen } from './AssistantScreen.tsx'
+import { ExampleError, type LoadExample } from './recording.ts'
 
 type ErrorCode = components['schemas']['ErrorCode']
 
-function renderScreen(routes: Record<string, Route>) {
+const PAUSED = { ...ASSISTANT, state: 'paused', resumes_at: '2026-12-11T00:00:00Z' } as const
+const PAUSED_NOTICE = 'The assistant is paused until its budget resets.'
+const EXAMPLE_INTRO =
+  'Meanwhile, here is an example answer, recorded earlier and replayed as it arrived.'
+
+function renderScreen(
+  routes: Record<string, Route>,
+  loadExample: LoadExample = () => Promise.resolve(RECORDING),
+) {
   const api = fakeApi({ 'GET /api/assistant': () => json(ASSISTANT), ...routes })
-  const view = render(<AssistantScreen client={createApiClient(API_ORIGIN, api.fetchImpl)} />)
+  const view = render(
+    <AssistantScreen
+      client={createApiClient(API_ORIGIN, api.fetchImpl)}
+      loadExample={loadExample}
+    />,
+  )
   return { requests: api.requests, unmount: view.unmount }
 }
+
+/** Moves the faked clock on, and lets what it set off render. */
+async function after(ms: number) {
+  await act(() => vi.advanceTimersByTimeAsync(ms))
+}
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 async function askTheSuggestion() {
   fireEvent.click(await screen.findByRole('button', { name: SUGGESTION.question }))
@@ -62,15 +86,83 @@ describe('AssistantScreen', () => {
 
   it.each([
     ['disabled', 'The assistant is turned off on this server.'],
-    ['paused', 'The assistant is paused until its budget resets.'],
     ['available', 'The assistant cannot take a question right now.'],
   ] as const)('shows a %s assistant as a notice, with no question box', async (state, notice) => {
-    renderScreen({
-      'GET /api/assistant': () => json({ ...ASSISTANT, state, question_max_chars: null }),
-    })
+    const loadExample = vi.fn<LoadExample>()
+    renderScreen(
+      { 'GET /api/assistant': () => json({ ...ASSISTANT, state, question_max_chars: null }) },
+      loadExample,
+    )
 
     expect(await screen.findByText(notice)).toBeInTheDocument()
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+    expect(loadExample).not.toHaveBeenCalled()
+  })
+
+  it('shows a paused assistant with the day it resumes, and replays the example on time', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    renderScreen({ 'GET /api/assistant': () => json({ ...PAUSED, question_max_chars: null }) })
+    await after(0)
+
+    expect(screen.getByText(PAUSED_NOTICE, { exact: false })).toHaveTextContent(
+      `${PAUSED_NOTICE} It takes questions again on 11 Dec 2026 (UTC).`,
+    )
+    expect(screen.getByText(EXAMPLE_INTRO)).toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+    expect(answer().getByText(RECORDING.question)).toBeInTheDocument()
+    expect(answer().queryByRole('listitem')).not.toBeInTheDocument()
+
+    await after(0)
+    expect(answer().getByRole('listitem')).toHaveTextContent('Running')
+
+    await after(1499)
+    expect(answer().getByRole('listitem')).toHaveTextContent('Done')
+    expect(answer().queryByText('Hamilton won')).not.toBeInTheDocument()
+
+    await after(1)
+    expect(answer().getByText('Hamilton won')).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Answer' })).toHaveAttribute('aria-busy', 'true')
+
+    await after(500)
+    expect(screen.getByRole('region', { name: 'Answer' })).toHaveAttribute('aria-busy', 'false')
+    fireEvent.click(answer().getByRole('button', { name: 'Source 1' }))
+    expect(screen.getByRole('complementary', { name: 'Source 1' })).toBeInTheDocument()
+  })
+
+  it('keeps the paused notice when the example cannot be loaded', async () => {
+    renderScreen({ 'GET /api/assistant': () => json(PAUSED) }, () =>
+      Promise.reject(new ExampleError('the example answered HTTP 404')),
+    )
+
+    expect(
+      await screen.findByText('The example could not be loaded: the example answered HTTP 404'),
+    ).toBeInTheDocument()
+    expect(screen.getByText(PAUSED_NOTICE, { exact: false })).toBeInTheDocument()
+  })
+
+  it('says the example is unreachable when its request fails', async () => {
+    renderScreen({ 'GET /api/assistant': () => json(PAUSED) }, () =>
+      Promise.reject(new TypeError('offline')),
+    )
+
+    expect(
+      await screen.findByText('The example could not be loaded: the example is unreachable'),
+    ).toBeInTheDocument()
+  })
+
+  it('stops the example when the screen goes away', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    let signal: AbortSignal | undefined
+    const { unmount } = renderScreen({ 'GET /api/assistant': () => json(PAUSED) }, (given) => {
+      signal = given
+      return Promise.resolve(RECORDING)
+    })
+    await after(0)
+
+    unmount()
+
+    expect(signal?.aborted).toBe(true)
+    expect(vi.getTimerCount()).toBe(0)
   })
 
   it('says why it could not read the status', async () => {
@@ -410,12 +502,16 @@ describe('AssistantScreen', () => {
     expect(answer().queryByRole('img')).not.toBeInTheDocument()
   })
 
-  it('says why a question was declined', async () => {
-    const stream = answerStream()
-    renderScreen({ 'POST /api/answers': stream.route })
+  it('says why a question was declined, and asks the question it offers with one tap', async () => {
+    const declined = answerStream()
+    const offered = answerStream()
+    const routes = [declined.route, offered.route]
+    const { requests } = renderScreen({
+      'POST /api/answers': (request) => (routes.shift() ?? abortable)(request),
+    })
     await askTheSuggestion()
 
-    stream.send(
+    declined.send(
       { kind: 'step', step: 1, tool: 'decline_question', status: 'running' },
       { kind: 'declined', reason: 'live_data', suggestion_id: 'norris_monza_stops' },
       { kind: 'done', outcome: 'declined' },
@@ -423,13 +519,70 @@ describe('AssistantScreen', () => {
 
     expect(await answer().findByText('Only past races are loaded, not live data.')).toBeVisible()
     expect(answer().getByRole('listitem')).toHaveTextContent('Checking the question is in scope')
+    const offer = ASSISTANT.suggestions[1]?.question ?? ''
+    fireEvent.click(answer().getByRole('button', { name: offer }))
+
+    expect(await answer().findByText(offer)).toHaveClass('answer-question')
+    expect(await requests.at(-1)?.json()).toEqual({ question: offer })
+  })
+
+  it('offers nothing when the declined question names a suggestion it does not know', async () => {
+    const stream = answerStream()
+    renderScreen({
+      'GET /api/assistant': () => json({ ...ASSISTANT, suggestions: [SUGGESTION] }),
+      'POST /api/answers': stream.route,
+    })
+    await askTheSuggestion()
+
+    stream.send(
+      { kind: 'declined', reason: 'other', suggestion_id: 'two_compounds_rule' },
+      { kind: 'done', outcome: 'declined' },
+    )
+
+    await answer().findByText('That is outside what this assistant can answer from its data.')
+    expect(answer().queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('turns to the paused notice and the example when the spend limit stops an answer', async () => {
+    const stream = answerStream()
+    renderScreen({ 'POST /api/answers': stream.route })
+    await askTheSuggestion()
+
+    stream.send(
+      { kind: 'text', delta: 'Hamilton' },
+      { kind: 'error', code: 'assistant_paused', detail: 'paused', request_id: 'req-3' },
+    )
+
+    expect(await screen.findByText(PAUSED_NOTICE)).toBeInTheDocument()
+    expect(await screen.findByText(RECORDING.question)).toHaveClass('answer-question')
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+  })
+
+  it('turns to the paused notice when the question is refused as paused', async () => {
+    renderScreen({
+      'POST /api/answers': () =>
+        json(
+          {
+            detail: 'paused',
+            code: 'assistant_paused',
+            request_id: 'req-4',
+            resumes_at: '2027-01-01T00:00:00Z',
+          },
+          503,
+        ),
+    })
+    await askTheSuggestion()
+
+    expect(
+      await screen.findByText(`${PAUSED_NOTICE} It takes questions again on 1 Jan 2027 (UTC).`),
+    ).toBeInTheDocument()
+    expect(await screen.findByText(RECORDING.question)).toHaveClass('answer-question')
   })
 
   it.each<ErrorCode>([
     'answer_timeout',
     'tool_rounds_exceeded',
     'answer_too_long',
-    'assistant_paused',
     'model_unavailable',
     'model_refused',
     'internal_error',
