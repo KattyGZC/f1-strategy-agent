@@ -25,6 +25,9 @@ node_modules/
 .env.*
 !.env.example
 
+# Golden runs of make assistant-eval: answers and log lines, kept locally
+.assistant-eval/
+
 # Local agent and browser artifacts
 .playwright-mcp/
 

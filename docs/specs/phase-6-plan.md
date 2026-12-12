@@ -169,11 +169,12 @@ Verification: `make check`. Files: `frontend/src/assistant/`, `frontend/public/`
 
 #### T15. The golden questions and `make assistant-eval`
 
-- [ ] About 20 questions: facts, what if and rules, out of scope, no relevant retrieval, English and Spanish. Each expected answer checked by hand against the clean model, with its `session_key`, drivers and laps recorded.
-- [ ] The suggestions of `GET /api/assistant` are among them.
-- [ ] `make assistant-eval` runs them against the real model and reports per question: citations, the numbers checked, calls of a data tool where there should be none, a tool's field name copied into the prose (T4's first recording did, "gap_to_leader_s: 6.153"), the time to the first step, the duration and the cost; and the p90 and the mean.
-- [ ] **Ask first:** each run spends credits (about 2 USD at the spec's target). The results tune `RULES_MIN_SCORE` and `ASSISTANT_ANSWER_RESERVE_USD`, and changing a limit's value is also asked first.
-- [ ] Record the example answer of T14.
+- [x] About 20 questions: facts, what if and rules, out of scope, no relevant retrieval, English and Spanish. Each expected answer checked by hand against the clean model, with its `session_key`, drivers and laps recorded. 21 questions in `backend/tests/assistant_eval/questions.py`.
+- [x] The suggestions of `GET /api/assistant` are among them.
+- [x] `make assistant-eval` runs them against the real model and reports per question: citations, the numbers checked, calls of a data tool where there should be none, a tool's field name copied into the prose (T4's first recording did, "gap_to_leader_s: 6.153"), the time to the first step, the duration and the cost; and the p90 and the mean. It also counts the text of turns that went on to call tools.
+- [x] **Ask first:** each run spends credits (about 2 USD at the spec's target). The results tune `RULES_MIN_SCORE` and `ASSISTANT_ANSWER_RESERVE_USD`, and changing a limit's value is also asked first. The run of 2026-12-11 cost 0.91 USD: `RULES_MIN_SCORE` stays at 0.40, the reserve goes to 0.30 (ADR 0022).
+- [x] Record the example answer of T14: the Silverstone suggestion's answer of that run.
+- [ ] The run of 2026-12-11 met criteria 1 to 4, 6 and 7, not 5: the 2023 Monaco question called `find_races` twice before declining, because the model does not know which seasons the clean model holds. And 4 of 21 answers showed the text of a turn that went on to call tools, twice the model's own reasoning. Each gets its own pull request (the seasons the model is told; that text kept out of the answer), then one more run closes T15.
 
 Verification: `make check` stays free of credentials; one eval run meets success criteria 1 to 7. Files: the questions, the eval command, `Makefile`, the recording. Size M. Depends on T1 to T14.
 

@@ -44,6 +44,7 @@ Entries are written with the `devlog` skill (`.claude/skills/devlog/`) at the en
 | 2026-12-10 | [02. The replay's strategy panel opens the Simulator and the Assistant](2026-12-10-02-replay-strategy-links.md) |
 | 2026-12-10 | [03. Phase 6: refusals and the paused state in the tab](2026-12-10-03-phase-6-refusals-and-paused.md) |
 | 2026-12-10 | [04. Phase 6: Checkpoint C, a key in the log and the missing grid](2026-12-10-04-checkpoint-c-and-two-fixes.md) |
+| 2026-12-11 | [01. Phase 6 T15: the golden questions and the first eval run](2026-12-11-01-phase-6-golden-questions.md) |
 
 ## Template
 

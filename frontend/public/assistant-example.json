@@ -1,8 +1,8 @@
 {
-  "question": "How many stops did Norris make at Monza 2024, and on which compounds?",
+  "question": "Who won the 2024 British Grand Prix, and where did they start?",
   "events": [
     {
-      "at_ms": 300,
+      "at_ms": 1102,
       "event": {
         "kind": "step",
         "step": 1,
@@ -11,7 +11,7 @@
       }
     },
     {
-      "at_ms": 1200,
+      "at_ms": 1108,
       "event": {
         "kind": "step",
         "step": 1,
@@ -20,7 +20,7 @@
       }
     },
     {
-      "at_ms": 1500,
+      "at_ms": 1797,
       "event": {
         "kind": "step",
         "step": 2,
@@ -29,7 +29,7 @@
       }
     },
     {
-      "at_ms": 2400,
+      "at_ms": 1810,
       "event": {
         "kind": "step",
         "step": 2,
@@ -38,516 +38,231 @@
       }
     },
     {
-      "at_ms": 2700,
-      "event": {
-        "kind": "step",
-        "step": 3,
-        "tool": "driver_strategy",
-        "status": "running"
-      }
-    },
-    {
-      "at_ms": 3600,
-      "event": {
-        "kind": "step",
-        "step": 3,
-        "tool": "driver_strategy",
-        "status": "done"
-      }
-    },
-    {
-      "at_ms": 4200,
+      "at_ms": 5262,
       "event": {
         "kind": "text",
-        "delta": "L"
+        "delta": "Lewis Ham"
       }
     },
     {
-      "at_ms": 4270,
+      "at_ms": 5262,
       "event": {
         "kind": "text",
-        "delta": "ando Norris st"
+        "delta": "ilton won the 2024 "
       }
     },
     {
-      "at_ms": 4340,
+      "at_ms": 5262,
       "event": {
         "kind": "text",
-        "delta": "opped **"
+        "delta": "British Grand Prix at"
       }
     },
     {
-      "at_ms": 4410,
+      "at_ms": 5263,
       "event": {
         "kind": "text",
-        "delta": "twice** at the 2024"
+        "delta": " Silverstone."
       }
     },
     {
-      "at_ms": 4480,
+      "at_ms": 5263,
       "event": {
         "kind": "text",
-        "delta": " Italian Grand"
+        "delta": " He started **second on the grid"
       }
     },
     {
-      "at_ms": 4550,
+      "at_ms": 5263,
       "event": {
         "kind": "text",
-        "delta": " Prix at Monza."
+        "delta": "**.\n\nHe"
       }
     },
     {
-      "at_ms": 4620,
+      "at_ms": 5263,
       "event": {
         "kind": "text",
-        "delta": " He used two"
+        "delta": " "
       }
     },
     {
-      "at_ms": 4690,
+      "at_ms": 5263,
       "event": {
         "kind": "text",
-        "delta": " compounds: one"
+        "delta": "finished first for"
       }
     },
     {
-      "at_ms": 4760,
+      "at_ms": 5263,
       "event": {
         "kind": "text",
-        "delta": " set of Mediums and then"
+        "delta": " Mercedes,"
       }
     },
     {
-      "at_ms": 4830,
+      "at_ms": 5263,
       "event": {
         "kind": "text",
-        "delta": " two sets of Hards."
+        "delta": " complet"
       }
     },
     {
-      "at_ms": 4900,
+      "at_ms": 5264,
       "event": {
         "kind": "text",
-        "delta": "\n\n- **Stint 1"
+        "delta": "ing all 52 laps and"
       }
     },
     {
-      "at_ms": 4970,
+      "at_ms": 5264,
       "event": {
         "kind": "text",
-        "delta": ":** "
+        "delta": " scoring 25 points"
       }
     },
     {
-      "at_ms": 5040,
-      "event": {
-        "kind": "text",
-        "delta": "Med"
-      }
-    },
-    {
-      "at_ms": 5110,
-      "event": {
-        "kind": "text",
-        "delta": "ium,"
-      }
-    },
-    {
-      "at_ms": 5180,
-      "event": {
-        "kind": "text",
-        "delta": " laps 1–14, on"
-      }
-    },
-    {
-      "at_ms": 5250,
-      "event": {
-        "kind": "text",
-        "delta": " new tyres"
-      }
-    },
-    {
-      "at_ms": 5250,
+      "at_ms": 5264,
       "event": {
         "kind": "citation",
         "number": 1,
         "source": {
           "kind": "row",
-          "table": "stint",
-          "session_key": 9590,
-          "meeting_name": "Italian Grand Prix",
+          "table": "session_result",
+          "session_key": 9558,
+          "meeting_name": "British Grand Prix",
           "year": 2024,
           "key": {
-            "driver_number": 4,
-            "stint_number": 1
+            "driver_number": 44
           },
           "values": {
-            "name_acronym": "NOR",
-            "full_name": "Lando NORRIS",
-            "team_name": "McLaren",
-            "compound": "MEDIUM",
-            "lap_start": 1,
-            "lap_end": 14,
-            "tyre_age_at_start": 0
+            "name_acronym": "HAM",
+            "full_name": "Lewis HAMILTON",
+            "team_name": "Mercedes",
+            "position": 1,
+            "number_of_laps": 52,
+            "dnf": false,
+            "dns": false,
+            "dsq": false,
+            "duration": 4947.059,
+            "gap_to_leader_s": 0.0,
+            "gap_to_leader_laps": null,
+            "points": 25.0
           }
         }
       }
     },
     {
-      "at_ms": 5320,
+      "at_ms": 5265,
       "event": {
         "kind": "text",
-        "delta": "\n- **First"
+        "delta": "."
       }
     },
     {
-      "at_ms": 5390,
+      "at_ms": 5265,
       "event": {
         "kind": "text",
-        "delta": " stop:** "
+        "delta": " Max Verstappen was second"
       }
     },
     {
-      "at_ms": 5460,
+      "at_ms": 5265,
       "event": {
         "kind": "text",
-        "delta": "on lap 14, with "
+        "delta": " for"
       }
     },
     {
-      "at_ms": 5530,
+      "at_ms": 5265,
       "event": {
         "kind": "text",
-        "delta": "24.1 s"
+        "delta": " Red Bull, "
       }
     },
     {
-      "at_ms": 5600,
+      "at_ms": 5265,
       "event": {
         "kind": "text",
-        "delta": " in the pit lane"
+        "delta": "1.465 s beh"
       }
     },
     {
-      "at_ms": 5600,
+      "at_ms": 5265,
+      "event": {
+        "kind": "text",
+        "delta": "ind"
+      }
+    },
+    {
+      "at_ms": 5266,
       "event": {
         "kind": "citation",
         "number": 2,
         "source": {
           "kind": "row",
-          "table": "pit",
-          "session_key": 9590,
-          "meeting_name": "Italian Grand Prix",
+          "table": "session_result",
+          "session_key": 9558,
+          "meeting_name": "British Grand Prix",
           "year": 2024,
           "key": {
-            "driver_number": 4,
-            "lap_number": 14
+            "driver_number": 1
           },
           "values": {
-            "name_acronym": "NOR",
-            "full_name": "Lando NORRIS",
-            "team_name": "McLaren",
-            "date": "2024-09-01T13:23:51.408000Z",
-            "lane_duration": 24.1,
-            "stop_duration": null
+            "name_acronym": "VER",
+            "full_name": "Max VERSTAPPEN",
+            "team_name": "Red Bull Racing",
+            "position": 2,
+            "number_of_laps": 52,
+            "dnf": false,
+            "dns": false,
+            "dsq": false,
+            "duration": 4948.524,
+            "gap_to_leader_s": 1.465,
+            "gap_to_leader_laps": null,
+            "points": 18.0
           }
         }
       }
     },
     {
-      "at_ms": 5670,
+      "at_ms": 5266,
       "event": {
         "kind": "text",
-        "delta": "\n- **"
+        "delta": ". Lando Norris was"
       }
     },
     {
-      "at_ms": 5740,
+      "at_ms": 5266,
       "event": {
         "kind": "text",
-        "delta": "Stint 2:** "
+        "delta": " third for McLaren, "
       }
     },
     {
-      "at_ms": 5810,
+      "at_ms": 5266,
       "event": {
         "kind": "text",
-        "delta": "Hard, la"
+        "delta": "7.547 s"
       }
     },
     {
-      "at_ms": 5880,
+      "at_ms": 5266,
       "event": {
         "kind": "text",
-        "delta": "ps 15–32, on new"
+        "delta": " behind"
       }
     },
     {
-      "at_ms": 5950,
-      "event": {
-        "kind": "text",
-        "delta": " tyres"
-      }
-    },
-    {
-      "at_ms": 5950,
+      "at_ms": 5266,
       "event": {
         "kind": "citation",
         "number": 3,
         "source": {
           "kind": "row",
-          "table": "stint",
-          "session_key": 9590,
-          "meeting_name": "Italian Grand Prix",
-          "year": 2024,
-          "key": {
-            "driver_number": 4,
-            "stint_number": 2
-          },
-          "values": {
-            "name_acronym": "NOR",
-            "full_name": "Lando NORRIS",
-            "team_name": "McLaren",
-            "compound": "HARD",
-            "lap_start": 15,
-            "lap_end": 32,
-            "tyre_age_at_start": 0
-          }
-        }
-      }
-    },
-    {
-      "at_ms": 6020,
-      "event": {
-        "kind": "text",
-        "delta": "\n- **Second st"
-      }
-    },
-    {
-      "at_ms": 6090,
-      "event": {
-        "kind": "text",
-        "delta": "op:** "
-      }
-    },
-    {
-      "at_ms": 6160,
-      "event": {
-        "kind": "text",
-        "delta": "on"
-      }
-    },
-    {
-      "at_ms": 6230,
-      "event": {
-        "kind": "text",
-        "delta": " lap 32, with 24"
-      }
-    },
-    {
-      "at_ms": 6300,
-      "event": {
-        "kind": "text",
-        "delta": ".8 s in the pit"
-      }
-    },
-    {
-      "at_ms": 6370,
-      "event": {
-        "kind": "text",
-        "delta": " lane"
-      }
-    },
-    {
-      "at_ms": 6370,
-      "event": {
-        "kind": "citation",
-        "number": 4,
-        "source": {
-          "kind": "row",
-          "table": "pit",
-          "session_key": 9590,
-          "meeting_name": "Italian Grand Prix",
-          "year": 2024,
-          "key": {
-            "driver_number": 4,
-            "lap_number": 32
-          },
-          "values": {
-            "name_acronym": "NOR",
-            "full_name": "Lando NORRIS",
-            "team_name": "McLaren",
-            "date": "2024-09-01T13:49:24.643000Z",
-            "lane_duration": 24.8,
-            "stop_duration": null
-          }
-        }
-      }
-    },
-    {
-      "at_ms": 6440,
-      "event": {
-        "kind": "text",
-        "delta": "\n- **Stint "
-      }
-    },
-    {
-      "at_ms": 6510,
-      "event": {
-        "kind": "text",
-        "delta": "3:** "
-      }
-    },
-    {
-      "at_ms": 6580,
-      "event": {
-        "kind": "text",
-        "delta": "Hard, laps 33–"
-      }
-    },
-    {
-      "at_ms": 6650,
-      "event": {
-        "kind": "text",
-        "delta": "53, on new tyres"
-      }
-    },
-    {
-      "at_ms": 6650,
-      "event": {
-        "kind": "citation",
-        "number": 5,
-        "source": {
-          "kind": "row",
-          "table": "stint",
-          "session_key": 9590,
-          "meeting_name": "Italian Grand Prix",
-          "year": 2024,
-          "key": {
-            "driver_number": 4,
-            "stint_number": 3
-          },
-          "values": {
-            "name_acronym": "NOR",
-            "full_name": "Lando NORRIS",
-            "team_name": "McLaren",
-            "compound": "HARD",
-            "lap_start": 33,
-            "lap_end": 53,
-            "tyre_age_at_start": 0
-          }
-        }
-      }
-    },
-    {
-      "at_ms": 6720,
-      "event": {
-        "kind": "text",
-        "delta": "\n\nThe"
-      }
-    },
-    {
-      "at_ms": 6790,
-      "event": {
-        "kind": "text",
-        "delta": " data"
-      }
-    },
-    {
-      "at_ms": 6860,
-      "event": {
-        "kind": "text",
-        "delta": " gives only"
-      }
-    },
-    {
-      "at_ms": 6930,
-      "event": {
-        "kind": "text",
-        "delta": " the time spent in the pit"
-      }
-    },
-    {
-      "at_ms": 7000,
-      "event": {
-        "kind": "text",
-        "delta": " lane."
-      }
-    },
-    {
-      "at_ms": 7070,
-      "event": {
-        "kind": "text",
-        "delta": " It has"
-      }
-    },
-    {
-      "at_ms": 7140,
-      "event": {
-        "kind": "text",
-        "delta": " no fig"
-      }
-    },
-    {
-      "at_ms": 7210,
-      "event": {
-        "kind": "text",
-        "delta": "ure for how long the car was"
-      }
-    },
-    {
-      "at_ms": 7280,
-      "event": {
-        "kind": "text",
-        "delta": " stationary at either"
-      }
-    },
-    {
-      "at_ms": 7350,
-      "event": {
-        "kind": "text",
-        "delta": " stop.\n\nHe "
-      }
-    },
-    {
-      "at_ms": 7420,
-      "event": {
-        "kind": "text",
-        "delta": "finished "
-      }
-    },
-    {
-      "at_ms": 7490,
-      "event": {
-        "kind": "text",
-        "delta": "3rd for McLaren"
-      }
-    },
-    {
-      "at_ms": 7560,
-      "event": {
-        "kind": "text",
-        "delta": ", 6.153 s beh"
-      }
-    },
-    {
-      "at_ms": 7630,
-      "event": {
-        "kind": "text",
-        "delta": "ind the winner"
-      }
-    },
-    {
-      "at_ms": 7630,
-      "event": {
-        "kind": "citation",
-        "number": 6,
-        "source": {
-          "kind": "row",
           "table": "session_result",
-          "session_key": 9590,
-          "meeting_name": "Italian Grand Prix",
+          "session_key": 9558,
+          "meeting_name": "British Grand Prix",
           "year": 2024,
           "key": {
             "driver_number": 4
@@ -557,93 +272,246 @@
             "full_name": "Lando NORRIS",
             "team_name": "McLaren",
             "position": 3,
-            "number_of_laps": 53,
+            "number_of_laps": 52,
             "dnf": false,
             "dns": false,
             "dsq": false,
-            "duration": 4486.88,
-            "gap_to_leader_s": 6.153,
+            "duration": 4954.606,
+            "gap_to_leader_s": 7.547,
             "gap_to_leader_laps": null,
-            "points": 16.0
+            "points": 15.0
           }
         }
       }
     },
     {
-      "at_ms": 7700,
+      "at_ms": 5266,
       "event": {
         "kind": "text",
-        "delta": ","
+        "delta": ".\n\nHamilton"
       }
     },
     {
-      "at_ms": 7770,
+      "at_ms": 5266,
       "event": {
         "kind": "text",
         "delta": " "
       }
     },
     {
-      "at_ms": 7840,
+      "at_ms": 5266,
       "event": {
         "kind": "text",
-        "delta": "Charles"
+        "delta": "started from"
       }
     },
     {
-      "at_ms": 7910,
+      "at_ms": 5267,
       "event": {
         "kind": "text",
-        "delta": " Leclerc ("
+        "delta": " second place, with a qualif"
       }
     },
     {
-      "at_ms": 7980,
+      "at_ms": 5267,
       "event": {
         "kind": "text",
-        "delta": "Ferrari)"
+        "delta": "ying lap of 85.990"
       }
     },
     {
-      "at_ms": 7980,
+      "at_ms": 5267,
+      "event": {
+        "kind": "text",
+        "delta": " s"
+      }
+    },
+    {
+      "at_ms": 5267,
       "event": {
         "kind": "citation",
-        "number": 7,
+        "number": 4,
         "source": {
           "kind": "row",
-          "table": "session_result",
-          "session_key": 9590,
-          "meeting_name": "Italian Grand Prix",
+          "table": "starting_grid",
+          "session_key": 9554,
+          "meeting_name": "British Grand Prix",
           "year": 2024,
           "key": {
-            "driver_number": 16
+            "driver_number": 44
           },
           "values": {
-            "name_acronym": "LEC",
-            "full_name": "Charles LECLERC",
-            "team_name": "Ferrari",
-            "position": 1,
-            "number_of_laps": 53,
-            "dnf": false,
-            "dns": false,
-            "dsq": false,
-            "duration": 4480.727,
-            "gap_to_leader_s": 0.0,
-            "gap_to_leader_laps": null,
-            "points": 25.0
+            "name_acronym": "HAM",
+            "full_name": "Lewis HAMILTON",
+            "team_name": "Mercedes",
+            "position": 2,
+            "lap_duration": 85.99
           }
         }
       }
     },
     {
-      "at_ms": 8050,
+      "at_ms": 5267,
+      "event": {
+        "kind": "text",
+        "delta": ". His teammate George"
+      }
+    },
+    {
+      "at_ms": 5267,
+      "event": {
+        "kind": "text",
+        "delta": " Russell "
+      }
+    },
+    {
+      "at_ms": 5267,
+      "event": {
+        "kind": "text",
+        "delta": "was"
+      }
+    },
+    {
+      "at_ms": 5267,
+      "event": {
+        "kind": "text",
+        "delta": " on pole with"
+      }
+    },
+    {
+      "at_ms": 5268,
+      "event": {
+        "kind": "text",
+        "delta": " "
+      }
+    },
+    {
+      "at_ms": 5268,
+      "event": {
+        "kind": "text",
+        "delta": "85.819 s"
+      }
+    },
+    {
+      "at_ms": 5268,
+      "event": {
+        "kind": "citation",
+        "number": 5,
+        "source": {
+          "kind": "row",
+          "table": "starting_grid",
+          "session_key": 9554,
+          "meeting_name": "British Grand Prix",
+          "year": 2024,
+          "key": {
+            "driver_number": 63
+          },
+          "values": {
+            "name_acronym": "RUS",
+            "full_name": "George RUSSELL",
+            "team_name": "Mercedes",
+            "position": 1,
+            "lap_duration": 85.819
+          }
+        }
+      }
+    },
+    {
+      "at_ms": 5268,
+      "event": {
+        "kind": "text",
+        "delta": ", which"
+      }
+    },
+    {
+      "at_ms": 5268,
+      "event": {
+        "kind": "text",
+        "delta": " g"
+      }
+    },
+    {
+      "at_ms": 5268,
+      "event": {
+        "kind": "text",
+        "delta": "ave"
+      }
+    },
+    {
+      "at_ms": 5268,
+      "event": {
+        "kind": "text",
+        "delta": " Mercedes the"
+      }
+    },
+    {
+      "at_ms": 5268,
+      "event": {
+        "kind": "text",
+        "delta": " front"
+      }
+    },
+    {
+      "at_ms": 5269,
+      "event": {
+        "kind": "text",
+        "delta": " row. Russell "
+      }
+    },
+    {
+      "at_ms": 5269,
+      "event": {
+        "kind": "text",
+        "delta": "ret"
+      }
+    },
+    {
+      "at_ms": 5269,
+      "event": {
+        "kind": "text",
+        "delta": "ired after 33 laps"
+      }
+    },
+    {
+      "at_ms": 5269,
+      "event": {
+        "kind": "citation",
+        "number": 6,
+        "source": {
+          "kind": "row",
+          "table": "session_result",
+          "session_key": 9558,
+          "meeting_name": "British Grand Prix",
+          "year": 2024,
+          "key": {
+            "driver_number": 63
+          },
+          "values": {
+            "name_acronym": "RUS",
+            "full_name": "George RUSSELL",
+            "team_name": "Mercedes",
+            "position": null,
+            "number_of_laps": 33,
+            "dnf": true,
+            "dns": false,
+            "dsq": false,
+            "duration": null,
+            "gap_to_leader_s": null,
+            "gap_to_leader_laps": null,
+            "points": 0.0
+          }
+        }
+      }
+    },
+    {
+      "at_ms": 5269,
       "event": {
         "kind": "text",
         "delta": "."
       }
     },
     {
-      "at_ms": 8250,
+      "at_ms": 5270,
       "event": {
         "kind": "done",
         "outcome": "answered"
