@@ -191,6 +191,11 @@ RACE_LISTING_QUERY = """
     ORDER BY s.date_start, s.session_key
     LIMIT %(limit)s
 """
+HELD_SEASONS_QUERY = """
+    SELECT DISTINCT m.year FROM session s JOIN meeting m USING (meeting_key)
+    WHERE s.session_type = %(race)s
+    ORDER BY m.year
+"""
 RACE_HEADER_QUERY = """
     SELECT s.session_key, s.session_name, m.year, m.meeting_name, s.date_start
     FROM session s JOIN meeting m USING (meeting_key) WHERE s.session_key = %s
@@ -710,6 +715,13 @@ class PostgresRaceFacts:
             rows = await cursor.fetchall()
         races = tuple(RaceListing(*row[:-1]) for row in rows)
         return RaceListings(races, int(rows[0][-1]) if rows else 0)
+
+    async def seasons(self) -> tuple[int, ...]:
+        """The seasons that have a Race session, the earliest first."""
+        async with _tool_read(self._pool) as connection:
+            await _register_enums(connection, CATALOG_ENUM_TYPES)
+            cursor = await connection.execute(HELD_SEASONS_QUERY, {"race": SessionType.RACE})
+            return tuple(year for (year,) in await cursor.fetchall())
 
     async def classification(self, session_key: int) -> RaceClassification | None:
         """None when the clean model does not hold the session."""

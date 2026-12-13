@@ -286,6 +286,21 @@ async def test_find_races_lists_the_races_of_a_year_and_whether_each_is_calibrat
     )
 
 
+def in_season(session: CleanSession, year: int) -> CleanSession:
+    return replace(session, meeting=replace(session.meeting, year=year))
+
+
+@pytest.mark.anyio
+async def test_the_seasons_held_are_those_with_a_race_the_earliest_first(
+    pool: Pool, facts: PostgresRaceFacts
+) -> None:
+    await load(pool, in_season(a_week_later(BAHRAIN, 9480, weeks=1), 2025))
+    await load(pool, in_season(a_week_later(BAHRAIN, 9481, weeks=2), 2025))
+    await load(pool, in_season(a_week_later(BAHRAIN_QUALIFYING, 9482, weeks=3), 2023))
+
+    assert await facts.seasons() == (2024, 2025)
+
+
 @pytest.mark.parametrize("name", ["bahrain grand", "SAKHIR", "Bahrain"])
 @pytest.mark.anyio
 async def test_find_races_matches_a_name_in_the_meeting_circuit_or_country_ignoring_case(
