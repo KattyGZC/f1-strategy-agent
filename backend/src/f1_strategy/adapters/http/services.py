@@ -48,7 +48,7 @@ from f1_strategy.adapters.replay_store import (
 from f1_strategy.adapters.rule_store import PostgresRuleIndex
 from f1_strategy.adapters.rules_manifest import RULES_MANIFEST, load_rules_manifest
 from f1_strategy.adapters.settings import ApiSettings
-from f1_strategy.application.assistant import AnswerLimits, AnswerQuestion
+from f1_strategy.application.assistant import AnswerLimits, AnswerQuestion, AnswerTools
 from f1_strategy.application.budget import BudgetedAnswers, BudgetPolicy
 from f1_strategy.application.embedding import EmbeddingModel
 from f1_strategy.application.readiness import CheckReadiness, Dependency
@@ -244,7 +244,9 @@ async def assistant_service(
     try:
         async with voyage as http:
             search = _search_rules(settings, facts, PostgresRuleIndex(pool), http, manifest)
-            answer = AnswerQuestion(model, (*tools, search), DeclineQuestion(), clock, limits)
+            answer = AnswerQuestion(
+                model, AnswerTools((*tools, search), DeclineQuestion(), facts), clock, limits
+            )
             yield AssistantAvailable(
                 BudgetedAnswers(
                     answer, _budget_ledger(settings, redis), clock, _budget(settings), new_answer_id

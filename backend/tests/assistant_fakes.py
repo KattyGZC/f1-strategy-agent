@@ -159,6 +159,19 @@ class FakeDecline:
 
 
 DECLINED = Declined(DeclineReason.FUTURE_RACE, "norris_monza_stops")
+SEASONS = (2024,)
+
+
+@dataclass
+class FakeSeasons:
+    """The seasons held, or the error reading them raises."""
+
+    held: tuple[int, ...] | Exception = SEASONS
+
+    async def seasons(self) -> tuple[int, ...]:
+        if isinstance(self.held, Exception):
+            raise self.held
+        return self.held
 
 
 def cite(source: Source) -> CitationDelta:

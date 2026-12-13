@@ -35,6 +35,7 @@ from f1_strategy.adapters.observability import JsonFormatter
 from f1_strategy.adapters.settings import ApiSettings
 from f1_strategy.application.assistant import (
     AnswerQuestion,
+    AnswerTools,
     Found,
     ResultBlock,
     StopReason,
@@ -69,6 +70,7 @@ from tests.assistant_fakes import (
     USAGE,
     FakeLedger,
     FakeModel,
+    FakeSeasons,
     FakeTimer,
     FakeTool,
     FixedClock,
@@ -119,7 +121,9 @@ def available(
 def budgeted(
     model: FakeModel, tools: tuple[FakeTool, ...] = (), ledger: FakeLedger | None = None
 ) -> BudgetedAnswers:
-    answer = AnswerQuestion(model, tools, DeclineQuestion(), FakeTimer(), LIMITS)
+    answer = AnswerQuestion(
+        model, AnswerTools(tools, DeclineQuestion(), FakeSeasons()), FakeTimer(), LIMITS
+    )
     return BudgetedAnswers(answer, ledger or FakeLedger(), FixedClock(), POLICY, lambda: ANSWER_ID)
 
 
