@@ -6,7 +6,7 @@ runs the simulator's own use case and returns its answer as one citable block.""
 
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Self
 
 from pydantic import (
@@ -27,6 +27,7 @@ from f1_strategy.adapters.clean_store import (
     RaceListing,
 )
 from f1_strategy.adapters.embeddings import VoyageError
+from f1_strategy.adapters.result_text import row_text, row_title, simulation_text
 from f1_strategy.adapters.rule_store import PostgresRuleIndex
 from f1_strategy.adapters.simulation_bodies import SimulationRequest
 from f1_strategy.application.assistant import (
@@ -43,10 +44,8 @@ from f1_strategy.application.simulation import RaceNotCalibratedError, SimulateS
 from f1_strategy.domain.assistant import (
     ArticleSource,
     DeclineReason,
-    RowKey,
     RowSource,
     RowTable,
-    RowValue,
     SimulationSource,
     ToolName,
     article_source,
@@ -56,11 +55,7 @@ from f1_strategy.domain.clean import CleanRow, DriverSession, RaceControlCategor
 from f1_strategy.domain.rules import RuleChunk, RuleEdition, edition_in_force, latest_edition
 from f1_strategy.domain.strategy import (
     DriverNotCalibratedError,
-    Simulated,
-    StrategyResult,
-    StrategyStint,
 )
-from f1_strategy.domain.strategy import Rejected as StrategyRejected
 
 FIRST_SEASON = 1950
 RACE_NAME_MAX_CHARS = 100
@@ -538,61 +533,12 @@ def _capped(sources: Sequence[RowSource], max_rows: int) -> Found:
 
 
 def _simulation_block(source: SimulationSource) -> ResultBlock:
-    """The model reads each strategy's outcome; its laps one by one are left to the panel."""
-    car = (
-        "the average car"
-        if source.driver_number is None
-        else f"driver_number {source.driver_number}"
-    )
-    strategies = zip(source.strategies, source.results, strict=True)
-    lines = (
-        f"simulated for: {car}",
-        *(
-            f"strategy {number}: {_strategy_text(stints, result)}"
-            for number, (stints, result) in enumerate(strategies, start=1)
-        ),
-        f"not_modelled: {_listed(source.not_modelled)}",
-    )
-    return ResultBlock(source, f"{source.meeting_name} {source.year}, simulation", "\n".join(lines))
-
-
-def _strategy_text(stints: Sequence[StrategyStint], result: StrategyResult) -> str:
-    plan = ", ".join(
-        f"{stint.compound} {stint.laps} laps from tyre age {stint.tyre_age_at_start_laps}"
-        for stint in stints
-    )
-    if isinstance(result, StrategyRejected):
-        return f"{plan}; rejected: {result.reason}; stint_number: {_shown(result.stint_number)}"
-    return f"{plan}; {_simulated_text(result)}"
-
-
-def _simulated_text(result: Simulated) -> str:
-    stops = ", ".join(f"in_lap {stop.in_lap} pit_loss_s {stop.pit_loss_s}" for stop in result.stops)
-    return (
-        f"stops: {stops or 'none'}; total_s: {result.total_s};"
-        f" gap_to_fastest_s: {result.gap_to_fastest_s}; caveats: {_listed(result.caveats)}"
-    )
-
-
-def _listed(values: Sequence[str]) -> str:
-    return ", ".join(values) or "none"
+    title = f"{source.meeting_name} {source.year}, simulation"
+    return ResultBlock(source, title, simulation_text(source))
 
 
 def _block(source: RowSource) -> ResultBlock:
-    title = f"{source.meeting_name} {source.year}, {source.table}"
-    key = ", ".join(f"{column} {value}" for column, value in source.key.items())
-    text = "; ".join(f"{column}: {_shown(value)}" for column, value in source.values.items())
-    return ResultBlock(source, f"{title} {key}" if key else title, text)
-
-
-def _shown(value: RowValue | RowKey) -> str:
-    if value is None:
-        return "null"
-    if isinstance(value, bool):
-        return str(value).lower()
-    if isinstance(value, datetime):
-        return value.isoformat()
-    return str(value)
+    return ResultBlock(source, row_title(source), row_text(source))
 
 
 def _not_loaded(session_key: int) -> Rejected:

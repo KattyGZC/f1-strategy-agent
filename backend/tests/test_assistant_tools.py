@@ -27,6 +27,7 @@ from f1_strategy.adapters.clean_store import (
     read_only,
 )
 from f1_strategy.adapters.migrate import upgrade
+from f1_strategy.adapters.result_text import row_text, row_title
 from f1_strategy.application.assistant import (
     Declined,
     Empty,
@@ -174,9 +175,8 @@ def session_row(session_key: int, date_start: datetime, *, calibrated: bool) -> 
 
 
 def block(source: RowSource) -> ResultBlock:
-    key = ", ".join(f"{name} {value}" for name, value in source.key.items())
-    title = f"{source.meeting_name} {source.year}, {source.table}"
-    return ResultBlock(source, f"{title} {key}" if key else title, text(source))
+    """How each row reads is tested in `test_result_text.py`; here, which rows a tool finds."""
+    return ResultBlock(source, row_title(source), row_text(source))
 
 
 def row_keys(result: Found | Empty | Rejected, column: str) -> list[RowKey]:
@@ -185,19 +185,6 @@ def row_keys(result: Found | Empty | Rejected, column: str) -> list[RowKey]:
     rows = [block.source for block in result.blocks if isinstance(block.source, RowSource)]
     assert len(rows) == len(result.blocks)
     return [row.key[column] for row in rows]
-
-
-def text(source: RowSource) -> str:
-    def shown(value: object) -> str:
-        if value is None:
-            return "null"
-        if isinstance(value, bool):
-            return str(value).lower()
-        if isinstance(value, datetime):
-            return value.isoformat()
-        return str(value)
-
-    return "; ".join(f"{name}: {shown(value)}" for name, value in source.values.items())
 
 
 def bahrain_row(
@@ -974,14 +961,14 @@ async def test_simulating_returns_the_simulator_answer_as_one_simulation_source(
 
 SIMULATION_TEXT = "\n".join(
     (
-        "simulated for: driver_number 1",
-        "strategy 1: SOFT 4 laps from tyre age 0, HARD 6 laps from tyre age 0;"
-        " stops: in_lap 4 pit_loss_s 20.000; total_s: 928.100; gap_to_fastest_s: 15.100;"
-        " caveats: extrapolated_tyre_age",
-        "strategy 2: HARD 10 laps from tyre age 0; stops: none; total_s: 913.000;"
-        " gap_to_fastest_s: 0.000; caveats: extrapolated_tyre_age, one_dry_compound",
-        "not_modelled: standing_start, starting_fuel, wind, driver_aggressiveness,"
-        " track_temperature",
+        "simulated for car 1",
+        "strategy 1: SOFT for 4 laps from tyre age 0, HARD for 6 laps from tyre age 0;"
+        " stops on lap 4, losing 20.000 s; total 928.100 s; 15.100 s behind the fastest"
+        " strategy; caveats: extrapolated tyre age",
+        "strategy 2: HARD for 10 laps from tyre age 0; no stops; total 913.000 s; 0.000 s"
+        " behind the fastest strategy; caveats: extrapolated tyre age, one dry compound",
+        "not modelled: standing start, starting fuel, wind, driver aggressiveness,"
+        " track temperature",
     )
 )
 
@@ -1002,8 +989,8 @@ async def test_a_strategy_the_race_cannot_run_comes_back_as_the_simulator_reject
     assert isinstance(only.source, SimulationSource)
     assert only.source.results == (StrategyRejected(StrategyRejection.LAPS_DO_NOT_ADD_UP, None),)
     assert only.text.splitlines()[:2] == [
-        "simulated for: the average car",
-        "strategy 1: HARD 9 laps from tyre age 0; rejected: laps_do_not_add_up; stint_number: null",
+        "simulated for the average car",
+        "strategy 1: HARD for 9 laps from tyre age 0; rejected: laps do not add up",
     ]
 
 
