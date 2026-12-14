@@ -14,6 +14,7 @@ from f1_strategy.application.replay import AppendOutcome, ReplayReset, ReplaySta
 from f1_strategy.domain.clean import clean_session
 from f1_strategy.domain.playback import Paused, Playing, ReplaySpeed
 from f1_strategy.domain.replay import Event, timeline
+from tests.redis_clock import until_server_passes
 from tests.samples import RACE, sample
 
 pytestmark = pytest.mark.anyio
@@ -103,7 +104,7 @@ async def test_an_idle_replay_expires_and_frees_its_place(redis: Redis) -> None:
     await replays.create(REPLAY, PLAYING)
     await replays.append(REPLAY, 0, 0, EVENTS[:1])
 
-    await asyncio.sleep(1.2)
+    await until_server_passes(redis, 1)
 
     assert await replays.state(REPLAY) is None
     assert await replays.sent(REPLAY) == 0
@@ -272,7 +273,7 @@ async def test_a_lease_its_owner_stops_renewing_expires(redis: Redis) -> None:
     replays = store(redis)
     await replays.hold_lease(REPLAY, "a", 0.2)
 
-    await asyncio.sleep(0.4)
+    await until_server_passes(redis, 0.2)
 
     assert await replays.hold_lease(REPLAY, "b", 5.0) is True
 
