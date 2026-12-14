@@ -1,6 +1,6 @@
 # Spec: Phase 6, the assistant (V1)
 
-- Status: approved by the author on 2026-11-22; design settled on 2026-11-23 in ADR 0021 to ADR 0024, which bind where this spec differs
+- Status: closed on 2026-12-13, when a golden run met success criteria 1 to 7 (phase 6 plan, T15). Approved by the author on 2026-11-22; design settled on 2026-11-23 in ADR 0021 to ADR 0024, which bind where this spec differs
 - Date: 2026-11-22
 - Decisions it leads to are recorded as ADRs; this spec does not replace them. The tasks are in [the phase 6 plan](phase-6-plan.md).
 
