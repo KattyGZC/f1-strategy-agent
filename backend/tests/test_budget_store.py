@@ -13,6 +13,7 @@ from f1_strategy.adapters.budget_store import (
 )
 from f1_strategy.application.budget import Admitted, Busy, Open, ProviderPaused, Spent
 from f1_strategy.domain.budget import BudgetPeriod
+from tests.redis_clock import until_server_passes
 
 pytestmark = pytest.mark.anyio
 
@@ -188,7 +189,7 @@ async def test_the_place_of_an_answer_that_never_settled_expires(redis: Redis) -
     await budget.admit("answer-1", RESERVE, NOW)
     assert await budget.admit("answer-2", RESERVE, NOW) == Busy()
 
-    await asyncio.sleep(0.3)
+    await until_server_passes(redis, 0.2)
 
     assert await budget.admit("answer-3", RESERVE, NOW) == Admitted("answer-3", NOW)
 
