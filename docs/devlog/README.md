@@ -46,6 +46,7 @@ Entries are written with the `devlog` skill (`.claude/skills/devlog/`) at the en
 | 2026-12-10 | [04. Phase 6: Checkpoint C, a key in the log and the missing grid](2026-12-10-04-checkpoint-c-and-two-fixes.md) |
 | 2026-12-11 | [01. Phase 6 T15: the golden questions and the first eval run](2026-12-11-01-phase-6-golden-questions.md) |
 | 2026-12-13 | [01. Phase 6 closes: the seasons held, tool-turn text, readable results](2026-12-13-01-phase-6-closes.md) |
+| 2026-12-13 | [02. The expiry tests wait on the Redis clock](2026-12-13-02-expiry-tests-wait-on-redis-clock.md) |
 
 ## Template
 
