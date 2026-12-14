@@ -6,6 +6,7 @@
           "mapping": {
             "citation": "#/components/schemas/CitationEventBody",
             "declined": "#/components/schemas/DeclinedEventBody",
+            "discard": "#/components/schemas/DiscardEventBody",
             "done": "#/components/schemas/DoneEventBody",
             "error": "#/components/schemas/ErrorEventBody",
             "step": "#/components/schemas/StepEventBody",
@@ -22,6 +23,9 @@
           },
           {
             "$ref": "#/components/schemas/CitationEventBody"
+          },
+          {
+            "$ref": "#/components/schemas/DiscardEventBody"
           },
           {
             "$ref": "#/components/schemas/DeclinedEventBody"
@@ -344,6 +348,18 @@
           "failed"
         ],
         "type": "string"
+      },
+      "DiscardEventBody": {
+        "properties": {
+          "kind": {
+            "const": "discard",
+            "default": "discard",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "title": "DiscardEventBody",
+        "type": "object"
       },
       "DoneEventBody": {
         "properties": {

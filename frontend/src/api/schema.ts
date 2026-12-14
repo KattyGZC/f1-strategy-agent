@@ -320,7 +320,7 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        AnswerEventBody: components["schemas"]["StepEventBody"] | components["schemas"]["TextEventBody"] | components["schemas"]["CitationEventBody"] | components["schemas"]["DeclinedEventBody"] | components["schemas"]["DoneEventBody"] | components["schemas"]["ErrorEventBody"];
+        AnswerEventBody: components["schemas"]["StepEventBody"] | components["schemas"]["TextEventBody"] | components["schemas"]["CitationEventBody"] | components["schemas"]["DiscardEventBody"] | components["schemas"]["DeclinedEventBody"] | components["schemas"]["DoneEventBody"] | components["schemas"]["ErrorEventBody"];
         /**
          * AnswerOutcome
          * @enum {string}
@@ -457,6 +457,14 @@ export interface components {
         Dependency: "postgres" | "redis";
         /** @enum {string} */
         DependencyState: "ok" | "failed";
+        /** DiscardEventBody */
+        DiscardEventBody: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "discard";
+        };
         /** DoneEventBody */
         DoneEventBody: {
             /**

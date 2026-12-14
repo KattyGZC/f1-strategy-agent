@@ -44,6 +44,7 @@ from f1_strategy.domain.assistant import (
     CitationEvent,
     DeclinedEvent,
     DeclineReason,
+    DiscardEvent,
     DoneEvent,
     ErrorEvent,
     RowSource,
@@ -167,6 +168,10 @@ class CitationEventBody(BaseModel):
     source: SourceBody | None
 
 
+class DiscardEventBody(BaseModel):
+    kind: Literal[AnswerEventKind.DISCARD] = AnswerEventKind.DISCARD
+
+
 class DeclinedEventBody(BaseModel):
     kind: Literal[AnswerEventKind.DECLINED] = AnswerEventKind.DECLINED
     reason: DeclineReason
@@ -189,6 +194,7 @@ type AnswerEventBody = Annotated[
     StepEventBody
     | TextEventBody
     | CitationEventBody
+    | DiscardEventBody
     | DeclinedEventBody
     | DoneEventBody
     | ErrorEventBody,
@@ -300,14 +306,10 @@ async def _answer(asked: Asked, events: asyncio.Queue[AnswerEvent]) -> None:
 
 def _body(event: AnswerEvent) -> AnswerEventBody:
     match event:
+        case TextEvent() | CitationEvent() | DiscardEvent():
+            return _prose_body(event)
         case StepEvent(step, tool, step_status):
             return StepEventBody(step=step, tool=tool, status=step_status)
-        case TextEvent(delta):
-            return TextEventBody(delta=delta)
-        case CitationEvent(number, source):
-            return CitationEventBody(
-                number=number, source=None if source is None else _source(source)
-            )
         case DeclinedEvent(reason, suggestion_id):
             return DeclinedEventBody(reason=reason, suggestion_id=SuggestionId(suggestion_id))
         case DoneEvent(outcome):
@@ -318,6 +320,20 @@ def _body(event: AnswerEvent) -> AnswerEventBody:
                 detail=ANSWER_ERROR_DETAILS[event.code],
                 request_id=request_id(),
             )
+
+
+def _prose_body(
+    event: TextEvent | CitationEvent | DiscardEvent,
+) -> TextEventBody | CitationEventBody | DiscardEventBody:
+    match event:
+        case TextEvent(delta):
+            return TextEventBody(delta=delta)
+        case CitationEvent(number, source):
+            return CitationEventBody(
+                number=number, source=None if source is None else _source(source)
+            )
+        case _:
+            return DiscardEventBody()
 
 
 def _source(source: Source) -> SourceBody:
