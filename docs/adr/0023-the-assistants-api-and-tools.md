@@ -44,12 +44,14 @@ Option 2, with the tools below as the only things the model can call.
 | `step` | `step`, `tool`, `status` | `running` when a tool starts; then `done`, `empty`, `rejected` (its input failed validation) or `failed`, for the same `step` |
 | `text` | `delta` | The next piece of prose |
 | `citation` | `number`, `source` or null | A citation at this point of the text. `source` is sent the first time a number appears, null after |
+| `discard` | none | The text and citations sent so far came from turns that went on to call tools; the tab drops them, and the next citation is numbered 1 again with its source (added 2026-12-13, phase 6 plan T15) |
 | `declined` | `reason`, `suggestion_id` | The question is out of scope; the tab offers that suggestion |
 | `done` | `outcome` | `answered` or `declined`; the stream ends |
 | `error` | `code`, `detail`, `request_id` | The answer ended early; the stream ends |
 
 - An `error` event's codes are `answer_timeout`, `tool_rounds_exceeded`, `answer_too_long` (a turn reached its output tokens), `assistant_paused`, `model_unavailable` (the provider is overloaded or failing after its retries), `model_refused` (stop reason `refusal`) and `internal_error`.
 - Every code, before or during the stream, is a value of the one `ErrorCode` enum.
+- Why `discard` (added 2026-12-13, phase 6 plan T15). The model often writes before it calls tools ("Norris is usually #4; verify via results?"), and in the eval run of 2026-12-11 four of 21 answers showed that text, twice the model's own reasoning. The answer only knows a turn called tools when the turn ends, so its text streams and is then withdrawn: a turn that ends calling tools, `decline_question` included, is followed by `discard` when it sent any text or citation. The final turn still streams as it is written. A prompt that asks the model not to write first was not chosen: it is not deterministic.
 - The edge proxies `/api/answers` with buffering off and a read timeout above `ASSISTANT_ANSWER_TIMEOUT_S`.
 
 **`source`** is a union discriminated by `kind`. It holds what the tool returned in this answer, so opening a citation needs no other request:
