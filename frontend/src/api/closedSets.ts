@@ -27,6 +27,7 @@ export const ANSWER_EVENT_KINDS = everyMember<Schemas['AnswerEventBody']['kind']
   'step',
   'text',
   'citation',
+  'discard',
   'declined',
   'done',
   'error',
