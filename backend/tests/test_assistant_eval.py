@@ -55,6 +55,7 @@ ARTICLE: Mapping[str, object] = {
     "url": "https://example.org/rules.pdf#page=36",
 }
 DONE: Mapping[str, object] = {"kind": "done", "outcome": "answered"}
+DISCARD: Mapping[str, object] = {"kind": "discard"}
 
 
 def question(
@@ -204,6 +205,21 @@ class TestAnsweredQuestion:
         graded = grade(question(Answered((), frozenset({SourceKind.ROW}))), answer(*events))
 
         assert checks(graded)[CheckName.CITATIONS] == (Verdict.OK, "1 sources: row")
+
+    def test_only_the_prose_and_citations_after_the_last_discard_are_graded(self) -> None:
+        events = (
+            text("Checking 2023 and the rules."),
+            cite(1, ARTICLE),
+            DISCARD,
+            *ROW_ANSWER,
+        )
+
+        graded = grade(
+            question(Answered((("hard",),), frozenset({SourceKind.ROW}))), answer(*events)
+        )
+
+        assert checks(graded)[CheckName.CITATIONS] == (Verdict.OK, "1 sources: row")
+        assert checks(graded)[CheckName.NUMBERS] == (Verdict.OK, "3 numbers, all cited")
 
     def test_a_tool_s_field_name_in_the_prose_fails(self) -> None:
         events = (
@@ -386,6 +402,20 @@ class TestMeasures:
         graded = grade(question(Answered((), frozenset())), answer(*events))
 
         assert graded.measures == Measures(first_step_ms=100, duration_ms=700, narration_chars=17)
+
+    def test_discarded_narration_is_not_counted(self) -> None:
+        events = (
+            text("Let me check."),
+            DISCARD,
+            step(1, "find_races", "running"),
+            step(1, "find_races", "done"),
+            text("Two stops."),
+            DONE,
+        )
+
+        graded = grade(question(Answered((), frozenset())), answer(*events))
+
+        assert graded.measures.narration_chars == 0
 
     def test_an_answer_without_steps_or_events(self) -> None:
         graded = grade(question(Answered((), frozenset())), RecordedAnswer("q", "r", 503, ()))

@@ -119,7 +119,7 @@ def _criteria(summary: Summary) -> list[str]:
         f"{_value(summary.duration_max_ms)} ms (at most {ANSWER_MAX_MS}): {_met(duration_ok)}",
         f"- Cost mean {_usd(summary.cost_mean_usd)}, max {_usd(summary.cost_max_usd)}, total "
         f"{_usd(summary.cost_total_usd)} (mean at most {MEAN_COST_MAX_USD}): {_met(cost_ok)}",
-        f"- Answers with narration before a tool call: {summary.narrated_answers}",
+        f"- Answers that still show narration before a tool call: {summary.narrated_answers}",
         f"- Answers without a log line: {', '.join(summary.unlogged) or 'none'}",
     ]
 

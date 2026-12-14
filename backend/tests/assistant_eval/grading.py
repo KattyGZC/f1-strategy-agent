@@ -16,6 +16,7 @@ from f1_strategy.adapters.http.assistant import (
     ArticleSourceBody,
     CitationEventBody,
     DeclinedEventBody,
+    DiscardEventBody,
     DoneEventBody,
     ErrorEventBody,
     RowSourceBody,
@@ -98,8 +99,8 @@ class RecordedAnswer:
 
 @dataclass(frozen=True)
 class Measures:
-    """`narration_chars` counts the text of turns that went on to call tools, which reaches
-    the reader before the answer (phase 6 plan, T15)."""
+    """`narration_chars` counts the text of turns that went on to call tools and was not
+    discarded, so the reader still sees it (phase 6 plan, T15)."""
 
     first_step_ms: int | None
     duration_ms: int | None
@@ -135,7 +136,13 @@ def grade(question: GoldenQuestion, answer: RecordedAnswer) -> Graded:
 
 
 def answer_text(events: Sequence[AnswerEventBody]) -> str:
-    return "".join(event.delta for event in events if isinstance(event, TextEventBody))
+    return "".join(event.delta for event in shown(events) if isinstance(event, TextEventBody))
+
+
+def shown(events: Sequence[AnswerEventBody]) -> Sequence[AnswerEventBody]:
+    """The events after the last discard, whose prose and citations the reader still has."""
+    discards = [i for i, event in enumerate(events) if isinstance(event, DiscardEventBody)]
+    return events[discards[-1] + 1 :] if discards else events
 
 
 def measure(events: Sequence[TimedEvent]) -> Measures:
@@ -145,6 +152,8 @@ def measure(events: Sequence[TimedEvent]) -> Measures:
     for timed in events:
         if isinstance(timed.event, TextEventBody):
             pending += len(timed.event.delta)
+        elif isinstance(timed.event, DiscardEventBody):
+            pending = 0
         elif isinstance(timed.event, StepEventBody) and pending:
             narration += pending
             pending = 0
@@ -213,7 +222,7 @@ def _citations(events: Sequence[AnswerEventBody], expected: frozenset[SourceKind
 def cited_sources(events: Sequence[AnswerEventBody]) -> list[CitedSource]:
     return [
         event.source
-        for event in events
+        for event in shown(events)
         if isinstance(event, CitationEventBody) and event.source is not None
     ]
 

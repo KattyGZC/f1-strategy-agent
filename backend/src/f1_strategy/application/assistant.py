@@ -21,6 +21,7 @@ from f1_strategy.domain.assistant import (
     CitationLedger,
     DeclinedEvent,
     DeclineReason,
+    DiscardEvent,
     DoneEvent,
     ErrorEvent,
     Source,
@@ -305,6 +306,7 @@ class _Answer:
         self._meter = meter
         self._ledger = CitationLedger()
         self._steps = 0
+        self._prose_sent = False
 
     async def run(self, question: str) -> None:
         seasons = await self._wiring.seasons.seasons()
@@ -322,6 +324,8 @@ class _Answer:
             end = _end_of_turn(outcome.stop_reason)
             if end is not None:
                 return await self._emit(end)
+            if self._prose_sent:
+                await self._discard_prose()
             if self._meter.rounds == self._wiring.max_tool_rounds:
                 return await self._emit(ErrorEvent(AnswerError.TOOL_ROUNDS_EXCEEDED))
             self._meter.rounds += 1
@@ -340,6 +344,7 @@ class _Answer:
                 match event:
                     case TextDelta(delta):
                         text.append(delta)
+                        self._prose_sent = True
                         await self._emit(TextEvent(delta))
                     case CitationDelta(cited_id):
                         await self._cite(cited_id)
@@ -357,7 +362,14 @@ class _Answer:
         if citation is None:
             logger.warning("citation_dropped", extra=log_fields(source_id=cited_id))
             return
+        self._prose_sent = True
         await self._emit(citation)
+
+    async def _discard_prose(self) -> None:
+        """A turn that calls tools is the model working, not its answer (ADR 0023)."""
+        self._ledger.discard_numbers()
+        self._prose_sent = False
+        await self._emit(DiscardEvent())
 
     async def _run_tools(self, calls: Sequence[ToolCall]) -> ToolReplies | None:
         """None when a call declined the question, which ends the answer."""

@@ -266,6 +266,7 @@ def test_an_answer_streams_its_steps_text_and_citations_and_ends_answered(
     }
     assert events == [
         ("text", {"kind": "text", "delta": "Let me check. "}),
+        ("discard", {"kind": "discard"}),
         ("step", {"kind": "step", "step": 1, "tool": "driver_strategy", "status": "running"}),
         ("step", {"kind": "step", "step": 1, "tool": "driver_strategy", "status": "done"}),
         ("text", {"kind": "text", "delta": "Norris stopped on lap 17."}),

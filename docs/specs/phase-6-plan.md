@@ -176,7 +176,7 @@ Verification: `make check`. Files: `frontend/src/assistant/`, `frontend/public/`
 - [x] Record the example answer of T14: the Silverstone suggestion's answer of that run.
 - [ ] The run of 2026-12-11 met criteria 1 to 4, 6 and 7, not 5: the 2023 Monaco question called `find_races` twice before declining, because the model does not know which seasons the clean model holds. And 4 of 21 answers showed the text of a turn that went on to call tools, twice the model's own reasoning. Each gets its own pull request (the seasons the model is told; that text kept out of the answer), then one more run closes T15.
   - [x] The seasons the model is told: each answer reads the seasons that have a Race session, and the question goes after a line that names them; a read that fails fails the answer (ADR 0021).
-  - [ ] That text kept out of the answer.
+  - [x] That text kept out of the answer: a `discard` event withdraws the text and citations of a turn that went on to call tools (ADR 0023); the eval grades only what follows the last one.
   - [ ] One more run.
 
 Verification: `make check` stays free of credentials; one eval run meets success criteria 1 to 7. Files: the questions, the eval command, `Makefile`, the recording. Size M. Depends on T1 to T14.

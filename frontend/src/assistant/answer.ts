@@ -91,6 +91,9 @@ function withEvent(answer: Answer, event: AnswerEvent): Answer {
             ? answer.sources
             : new Map([...answer.sources, [event.number, event.source]]),
       }
+    case 'discard':
+      // The prose so far came from turns that called tools; the citations restart at 1.
+      return { ...answer, pieces: [], sources: new Map() }
     case 'declined':
       return { ...answer, declined: { reason: event.reason, suggestionId: event.suggestion_id } }
     case 'done':

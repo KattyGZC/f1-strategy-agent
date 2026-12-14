@@ -61,6 +61,23 @@ describe('reduceAnswer', () => {
     expect(answer?.sources).toEqual(new Map([[1, RESULT_ROW]]))
   })
 
+  it('drops the prose and its sources on a discard, keeping the steps', () => {
+    const step = { kind: 'step', step: 1, tool: 'race_results', status: 'done' } as const
+    const answer = fold(
+      { kind: 'text', delta: 'Let me check the results.' },
+      { kind: 'citation', number: 1, source: RESULT_ROW },
+      { kind: 'discard' },
+      step,
+      { kind: 'text', delta: 'Hamilton won.' },
+    )
+
+    expect(answer).toEqual({
+      ...STREAMING,
+      steps: [{ step: 1, tool: 'race_results', status: 'done' }],
+      pieces: [{ kind: 'text', text: 'Hamilton won.' }],
+    })
+  })
+
   it('ends answered, or declined with its reason', () => {
     expect(fold({ kind: 'done', outcome: 'answered' })).toEqual({
       ...STREAMING,
