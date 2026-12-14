@@ -35,6 +35,7 @@ from f1_strategy.domain.assistant import (
     CitationEvent,
     DeclinedEvent,
     DeclineReason,
+    DiscardEvent,
     DoneEvent,
     ErrorEvent,
     StepEvent,
@@ -102,6 +103,7 @@ async def test_an_answer_streams_its_steps_text_and_citations_and_ends_answered(
 
     assert events == [
         TextEvent("Let me check. "),
+        DiscardEvent(),
         StepEvent(1, ToolName.DRIVER_STRATEGY, StepStatus.RUNNING),
         StepEvent(1, ToolName.DRIVER_STRATEGY, StepStatus.DONE),
         TextEvent("Norris stopped once, "),
@@ -250,6 +252,47 @@ async def test_declining_ends_the_answer_declined_without_a_step_or_the_calls_af
     ]
     assert decline.calls == [decline_call().arguments]
     assert strategy.calls == []
+
+
+@pytest.mark.anyio
+async def test_the_prose_of_a_turn_that_declines_is_discarded_before_the_refusal() -> None:
+    model = FakeModel([[TextDelta("That race has not happened."), *tool_turn(decline_call())]])
+
+    events = await answer(model)
+
+    assert events == [
+        TextEvent("That race has not happened."),
+        DiscardEvent(),
+        DeclinedEvent(DeclineReason.FUTURE_RACE, "norris_monza_stops"),
+        DoneEvent(AnswerOutcome.DECLINED),
+    ]
+
+
+@pytest.mark.anyio
+async def test_after_a_discard_the_answer_cites_from_1_again_and_resends_the_source() -> None:
+    strategy = FakeTool(ToolName.DRIVER_STRATEGY, [STINTS_FOUND, STINTS_FOUND])
+    model = FakeModel(
+        [
+            tool_turn(strategy_call("call_1")),
+            [TextDelta("Stint two "), cite(STINT), *tool_turn(strategy_call("call_2"))],
+            final_turn(TextDelta("Hards from lap 17."), cite(STINT)),
+        ]
+    )
+
+    events = await answer(model, [strategy])
+
+    assert events == [
+        StepEvent(1, ToolName.DRIVER_STRATEGY, StepStatus.RUNNING),
+        StepEvent(1, ToolName.DRIVER_STRATEGY, StepStatus.DONE),
+        TextEvent("Stint two "),
+        CitationEvent(1, STINT),
+        DiscardEvent(),
+        StepEvent(2, ToolName.DRIVER_STRATEGY, StepStatus.RUNNING),
+        StepEvent(2, ToolName.DRIVER_STRATEGY, StepStatus.DONE),
+        TextEvent("Hards from lap 17."),
+        CitationEvent(1, STINT),
+        DoneEvent(AnswerOutcome.ANSWERED),
+    ]
 
 
 @pytest.mark.anyio

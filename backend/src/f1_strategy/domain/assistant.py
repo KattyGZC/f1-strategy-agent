@@ -38,6 +38,7 @@ class AnswerEventKind(StrEnum):
     STEP = "step"
     TEXT = "text"
     CITATION = "citation"
+    DISCARD = "discard"
     DECLINED = "declined"
     DONE = "done"
     ERROR = "error"
@@ -185,6 +186,12 @@ class CitationEvent:
 
 
 @dataclass(frozen=True)
+class DiscardEvent:
+    """The prose sent so far belongs to turns that went on to call tools: the reader drops it
+    and its citations, and the next citation is numbered 1 again."""
+
+
+@dataclass(frozen=True)
 class DeclinedEvent:
     reason: DeclineReason
     suggestion_id: str
@@ -200,7 +207,9 @@ class ErrorEvent:
     code: AnswerError
 
 
-type AnswerEvent = StepEvent | TextEvent | CitationEvent | DeclinedEvent | DoneEvent | ErrorEvent
+type AnswerEvent = (
+    StepEvent | TextEvent | CitationEvent | DiscardEvent | DeclinedEvent | DoneEvent | ErrorEvent
+)
 
 
 def source_id(source: Source) -> str:
@@ -260,3 +269,7 @@ class CitationLedger:
         number = len(self._numbers) + 1
         self._numbers[cited_id] = number
         return CitationEvent(number, source)
+
+    def discard_numbers(self) -> None:
+        """The prose that cited them was discarded; the sources stay citable."""
+        self._numbers.clear()

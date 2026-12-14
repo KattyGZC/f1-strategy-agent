@@ -74,6 +74,18 @@ def test_the_first_citation_of_a_source_carries_it_and_later_ones_only_its_numbe
     assert ledger.cite(source_id(WEATHER)) == CitationEvent(number=1, source=None)
 
 
+def test_discarded_numbers_restart_at_1_and_send_the_source_again() -> None:
+    ledger = CitationLedger()
+    ledger.record(STINT)
+    ledger.record(WEATHER)
+    ledger.cite(source_id(STINT))
+
+    ledger.discard_numbers()
+
+    assert ledger.cite(source_id(WEATHER)) == CitationEvent(number=1, source=WEATHER)
+    assert ledger.cite(source_id(STINT)) == CitationEvent(number=2, source=STINT)
+
+
 def test_a_citation_of_a_source_no_tool_returned_is_dropped() -> None:
     ledger = CitationLedger()
     ledger.record(STINT)
