@@ -183,7 +183,7 @@ Verification: `make check` stays free of credentials; one eval run meets success
 
 #### T16. Close the phase
 
-- [ ] `README.md` and `README.es.md` describe the assistant and its commands; `AGENTS.md` moves phase 6 to Done and lists the new paths; the spec's status is closed.
+- [x] `README.md` and `README.es.md` describe the assistant and its commands; `AGENTS.md` moves phase 6 to Done and lists the new paths; the spec's status is closed.
 
 Verification: `make check`. Size S. Depends on T15.
 
