@@ -47,7 +47,7 @@ from f1_strategy.application.assistant import (
 )
 from f1_strategy.domain.assistant import ToolName
 from f1_strategy.domain.budget import TokenUsage
-from tests.assistant_fakes import NORRIS, QUESTION, STINTS_FOUND
+from tests.assistant_fakes import NORRIS, QUESTION, SEASONS, STINTS_FOUND
 
 FIXTURES = Path(__file__).parent / "fixtures" / "anthropic"
 OPTIONS = ModelOptions("claude-opus-5-5", max_output_tokens=2048, effort=ModelEffort.MEDIUM)
@@ -146,7 +146,7 @@ def model_over(api: FakeApi) -> ClaudeModel:
 
 async def one_turn(
     replies: list[Reply],
-    transcript: Sequence[TranscriptEntry] = (Question(QUESTION),),
+    transcript: Sequence[TranscriptEntry] = (Question(QUESTION, SEASONS),),
     specs: Sequence[ToolSpec] = SPECS,
 ) -> tuple[list[ModelEvent], FakeApi]:
     api = FakeApi(replies)
@@ -296,7 +296,10 @@ async def test_the_first_request_sends_the_model_the_prompt_the_tools_and_the_qu
             "messages": [
                 {
                     "role": "user",
-                    "content": [{"type": "text", "text": QUESTION, "cache_control": EPHEMERAL}],
+                    "content": [
+                        {"type": "text", "text": "Seasons held: 2024."},
+                        {"type": "text", "text": QUESTION, "cache_control": EPHEMERAL},
+                    ],
                 }
             ],
             "stream": True,
@@ -304,10 +307,28 @@ async def test_the_first_request_sends_the_model_the_prompt_the_tools_and_the_qu
     ]
 
 
+@pytest.mark.parametrize(
+    ("seasons", "content"),
+    [
+        pytest.param((2023, 2024), ["Seasons held: 2023, 2024.", QUESTION], id="several"),
+        pytest.param((), ["Seasons held: none yet.", QUESTION], id="none-yet"),
+    ],
+)
+@pytest.mark.anyio
+async def test_the_question_follows_the_seasons_held(
+    seasons: tuple[int, ...], content: list[str]
+) -> None:
+    _, api = await one_turn([stream_of("norris_monza_turn_1")], (Question(QUESTION, seasons),))
+
+    messages = api.bodies[0]["messages"]
+    assert isinstance(messages, list)
+    assert [block["text"] for block in messages[0]["content"]] == content
+
+
 @pytest.mark.anyio
 async def test_a_later_request_replays_the_turn_and_sends_each_result_as_its_kind() -> None:
     transcript: list[TranscriptEntry] = [
-        Question(QUESTION),
+        Question(QUESTION, SEASONS),
         ModelTurn("Let me check his stints.", (), TOOL_TURN_RECORD),
         ToolReplies(
             (
@@ -322,7 +343,13 @@ async def test_a_later_request_replays_the_turn_and_sends_each_result_as_its_kin
     _, api = await one_turn([stream_of("norris_monza_turn_3")], transcript)
 
     assert api.bodies[0]["messages"] == [
-        {"role": "user", "content": [{"type": "text", "text": QUESTION}]},
+        {
+            "role": "user",
+            "content": [
+                {"type": "text", "text": "Seasons held: 2024."},
+                {"type": "text", "text": QUESTION},
+            ],
+        },
         {"role": "assistant", "content": list(TOOL_TURN_RECORD)},
         {
             "role": "user",
@@ -377,7 +404,7 @@ def search_result(source: str, title: str, text: str) -> dict[str, object]:
 @pytest.mark.anyio
 async def test_a_result_that_lost_no_rows_carries_no_notice() -> None:
     transcript: list[TranscriptEntry] = [
-        Question(QUESTION),
+        Question(QUESTION, SEASONS),
         ModelTurn("", (), TOOL_TURN_RECORD),
         ToolReplies((ToolReply("toolu_01", STINTS_FOUND),)),
     ]

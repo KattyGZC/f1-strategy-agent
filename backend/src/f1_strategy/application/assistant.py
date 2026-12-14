@@ -145,7 +145,10 @@ class Declined:
 
 @dataclass(frozen=True)
 class Question:
+    """`seasons` are those whose races the tools hold."""
+
     text: str
+    seasons: tuple[int, ...]
 
 
 @dataclass(frozen=True)
@@ -193,6 +196,12 @@ class DataTool(Protocol):
         ...
 
 
+class SeasonCatalog(Protocol):
+    async def seasons(self) -> tuple[int, ...]:
+        """The seasons whose races the tools hold, the earliest first."""
+        ...
+
+
 class DeclineTool(Protocol):
     @property
     def spec(self) -> ToolSpec: ...
@@ -202,6 +211,15 @@ class DeclineTool(Protocol):
 
 class Timer(Protocol):
     async def sleep(self, seconds: float) -> None: ...
+
+
+@dataclass(frozen=True)
+class AnswerTools:
+    """The tools the model may call, and the seasons whose races they hold."""
+
+    data: Sequence[DataTool]
+    decline: DeclineTool
+    seasons: SeasonCatalog
 
 
 @dataclass(frozen=True)
@@ -231,6 +249,7 @@ class _Wiring:
     model: LanguageModel
     tools: Mapping[ToolName, DataTool]
     decline: DeclineTool
+    seasons: SeasonCatalog
     specs: tuple[ToolSpec, ...]
     max_tool_rounds: int
 
@@ -245,16 +264,16 @@ class AnswerQuestion:
     def __init__(
         self,
         model: LanguageModel,
-        tools: Sequence[DataTool],
-        decline: DeclineTool,
+        tools: AnswerTools,
         timer: Timer,
         limits: AnswerLimits,
     ) -> None:
         self._wiring = _Wiring(
             model,
-            {tool.spec.name: tool for tool in tools},
-            decline,
-            (*(tool.spec for tool in tools), decline.spec),
+            {tool.spec.name: tool for tool in tools.data},
+            tools.decline,
+            tools.seasons,
+            (*(tool.spec for tool in tools.data), tools.decline.spec),
             limits.max_tool_rounds,
         )
         self._timer = timer
@@ -288,7 +307,8 @@ class _Answer:
         self._steps = 0
 
     async def run(self, question: str) -> None:
-        transcript: list[TranscriptEntry] = [Question(question)]
+        seasons = await self._wiring.seasons.seasons()
+        transcript: list[TranscriptEntry] = [Question(question, seasons)]
         while True:
             try:
                 outcome = await self._model_turn(transcript)

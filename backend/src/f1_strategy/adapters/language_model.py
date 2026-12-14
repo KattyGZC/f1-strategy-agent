@@ -73,8 +73,9 @@ whatever the question's language. Cite the article you rely on.
 A simulation is the app's model predicting strategies on a race, not something that happened. \
 Say so, and name its caveats and what it leaves out.
 
-When the question is about a race that has not happened, live data, a season the tools do not \
-hold, or anything other than Formula 1, call decline_question and no other tool.
+The question comes after a line naming the seasons whose races the tools hold. When the \
+question is about a race that has not happened, live data, a season not on that line, or \
+anything other than Formula 1, call decline_question and no other tool.
 
 Answer in the language of the question, in short paragraphs. Use bullet lines and bold only \
 when they help; no headings, tables, links or code.
@@ -231,12 +232,17 @@ def _messages(transcript: Sequence[TranscriptEntry]) -> list[MessageParam]:
 
 def _content(entry: TranscriptEntry) -> list[ContentBlockParam]:
     if isinstance(entry, Question):
-        return [_text(entry.text)]
+        return [_text(_held_seasons(entry.seasons)), _text(entry.text)]
     if isinstance(entry, ModelTurn):
         # The record is the provider's own JSON of the turn's blocks, which mypy cannot
         # narrow to their TypedDicts.
         return [cast("ContentBlockParam", block) for block in entry.record]
     return [_tool_result(reply) for reply in entry.replies]
+
+
+def _held_seasons(seasons: Sequence[int]) -> str:
+    held = ", ".join(str(season) for season in seasons) if seasons else "none yet"
+    return f"Seasons held: {held}."
 
 
 def _cached(block: ContentBlockParam) -> ContentBlockParam:

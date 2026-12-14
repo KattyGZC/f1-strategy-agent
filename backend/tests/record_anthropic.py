@@ -27,7 +27,12 @@ from f1_strategy.adapters.clean_store import PostgresRaceFacts, connection_pool
 from f1_strategy.adapters.http.services import SystemClock
 from f1_strategy.adapters.language_model import ClaudeModel, ModelOptions
 from f1_strategy.adapters.settings import ApiSettings
-from f1_strategy.application.assistant import AnswerLimits, AnswerMeter, AnswerQuestion
+from f1_strategy.application.assistant import (
+    AnswerLimits,
+    AnswerMeter,
+    AnswerQuestion,
+    AnswerTools,
+)
 from f1_strategy.domain.assistant import AnswerEvent
 
 FIXTURES = Path(__file__).parent / "fixtures" / "anthropic"
@@ -109,8 +114,11 @@ async def record() -> None:
         rows = settings.assistant_tool_max_rows
         answer = AnswerQuestion(
             model,
-            (FindRaces(facts, rows), RaceResults(facts, rows), DriverStrategy(facts, rows)),
-            DeclineQuestion(),
+            AnswerTools(
+                (FindRaces(facts, rows), RaceResults(facts, rows), DriverStrategy(facts, rows)),
+                DeclineQuestion(),
+                facts,
+            ),
             SystemClock(),
             AnswerLimits(settings.assistant_max_tool_rounds, settings.assistant_answer_timeout_s),
         )

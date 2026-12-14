@@ -8,6 +8,7 @@ import pytest
 
 from f1_strategy.application.assistant import (
     AnswerQuestion,
+    AnswerTools,
     SpendLimitReachedError,
     StopReason,
     TextDelta,
@@ -40,6 +41,7 @@ from tests.assistant_fakes import (
     FakeDecline,
     FakeLedger,
     FakeModel,
+    FakeSeasons,
     FakeTool,
     FixedClock,
     ModelScript,
@@ -77,7 +79,8 @@ def budgeted(
     clock: FixedClock | None = None,
 ) -> tuple[BudgetedAnswers, FakeModel]:
     model = FakeModel(script or [])
-    answer = AnswerQuestion(model, tools, FakeDecline([DECLINED]), model.timer, LIMITS)
+    decline = FakeDecline([DECLINED])
+    answer = AnswerQuestion(model, AnswerTools(tools, decline, FakeSeasons()), model.timer, LIMITS)
     answers = BudgetedAnswers(answer, ledger, clock or FixedClock(), POLICY, lambda: "answer-1")
     return answers, model
 

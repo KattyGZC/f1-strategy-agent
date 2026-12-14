@@ -8,6 +8,7 @@ from f1_strategy.application.assistant import (
     AnswerLimits,
     AnswerMeter,
     AnswerQuestion,
+    AnswerTools,
     CitationDelta,
     Empty,
     Failed,
@@ -47,11 +48,13 @@ from tests.assistant_fakes import (
     LIMITS,
     NORRIS,
     QUESTION,
+    SEASONS,
     STINT,
     STINTS_FOUND,
     USAGE,
     FakeDecline,
     FakeModel,
+    FakeSeasons,
     FakeTimer,
     FakeTool,
     Stall,
@@ -75,7 +78,12 @@ async def answer(
     async def emit(event: AnswerEvent) -> None:
         events.append(event)
 
-    use_case = AnswerQuestion(model, tools, decline or FakeDecline([DECLINED]), model.timer, limits)
+    use_case = AnswerQuestion(
+        model,
+        AnswerTools(tools, decline or FakeDecline([DECLINED]), FakeSeasons()),
+        model.timer,
+        limits,
+    )
     await use_case(QUESTION, emit, meter or AnswerMeter())
     return events
 
@@ -103,7 +111,7 @@ async def test_an_answer_streams_its_steps_text_and_citations_and_ends_answered(
     ]
     assert strategy.calls == [NORRIS]
     assert model.transcripts[1] == [
-        Question(QUESTION),
+        Question(QUESTION, SEASONS),
         ModelTurn("Let me check. ", (strategy_call(),)),
         ToolReplies((ToolReply("call_1", STINTS_FOUND),)),
     ]
@@ -277,6 +285,23 @@ async def test_a_citation_of_a_source_no_tool_returned_is_dropped_and_logged(
 
 
 @pytest.mark.anyio
+async def test_seasons_that_cannot_be_read_fail_the_answer_before_the_model_is_asked() -> None:
+    model = FakeModel([])
+    unread = FakeSeasons(ToolFailedError("OperationalError"))
+    use_case = AnswerQuestion(model, AnswerTools((), FakeDecline([]), unread), model.timer, LIMITS)
+    events: list[AnswerEvent] = []
+
+    async def emit(event: AnswerEvent) -> None:
+        events.append(event)
+
+    with pytest.raises(ToolFailedError, match="OperationalError"):
+        await use_case(QUESTION, emit, AnswerMeter())
+
+    assert model.transcripts == []
+    assert events == []
+
+
+@pytest.mark.anyio
 async def test_a_source_cited_again_carries_only_its_number() -> None:
     strategy = FakeTool(ToolName.DRIVER_STRATEGY, [STINTS_FOUND])
     model = FakeModel([tool_turn(strategy_call()), final_turn(cite(STINT), cite(STINT))])
@@ -361,7 +386,9 @@ async def test_an_answer_cancelled_by_its_caller_closes_its_model_call() -> None
         events.append(event)
 
     meter = AnswerMeter()
-    use_case = AnswerQuestion(model, (), FakeDecline([]), FakeTimer(), LIMITS)
+    use_case = AnswerQuestion(
+        model, AnswerTools((), FakeDecline([]), FakeSeasons()), FakeTimer(), LIMITS
+    )
     task = asyncio.create_task(use_case(QUESTION, emit, meter))
     await model.timer.expired.wait()
     task.cancel()
