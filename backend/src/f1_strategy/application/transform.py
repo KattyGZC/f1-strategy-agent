@@ -12,6 +12,7 @@ from f1_strategy.domain.clean import (
     TRANSFORM_VERSION,
     CleanDataError,
     CleanSession,
+    DroppedRows,
     RawSession,
     clean_session,
     content_hash,
@@ -128,6 +129,7 @@ class SessionOutcome:
     session_key: int
     outcome: Outcome
     error: str | None = None
+    dropped: tuple[DroppedRows, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -280,7 +282,7 @@ class TransformSeason:
             # CPU-bound for about half a second on a race; a thread keeps the event loop free.
             clean = await asyncio.to_thread(clean_session, raw_session)
             await claim.replace(Load(clean, version, content_hash(clean), now))
-        return SessionOutcome(key, Outcome.LOADED)
+        return SessionOutcome(key, Outcome.LOADED, dropped=clean.dropped)
 
     async def _failed(
         self, key: int, version: Version, kind: ErrorKind, message: str, now: datetime

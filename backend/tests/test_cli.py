@@ -216,10 +216,17 @@ def clean_database(database: str, postgres_server_uri: str, monkeypatch: pytest.
 
 
 def store_raw(
-    mongo_uri: str, database: str, *, broken_lap: bool = False, unknown_safety_car: bool = False
+    mongo_uri: str,
+    database: str,
+    *,
+    broken_lap: bool = False,
+    unknown_safety_car: bool = False,
+    absent_driver_pit: bool = False,
 ) -> None:
     """The raw store after ingesting 2024, holding the two sampled Bahrain sessions."""
     race, qualifying = sample(RACE), sample(QUALIFYING)
+    if absent_driver_pit:
+        race.rows[Endpoint.PIT].append({**race.rows[Endpoint.PIT][0], "driver_number": 236})
     if broken_lap:
         race.rows[Endpoint.LAPS][0]["lap_number"] = "1"
     if unknown_safety_car:
@@ -252,6 +259,21 @@ def test_transform_loads_the_ingested_season_then_finds_nothing_to_do(
         "0 failed, 0 busy",
         "transformed 2 sessions: 0 loaded, 2 unchanged, 0 waiting_raw, 0 still_failing, "
         "0 failed, 0 busy",
+    ]
+
+
+def test_transform_names_the_rows_it_dropped_of_drivers_who_did_not_take_part(
+    mongo_uri: str, clean_database: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    store_raw(mongo_uri, clean_database, absent_driver_pit=True)
+
+    exit_code = run(["transform", "--year", "2024", "--session-type", "Race"])
+
+    assert exit_code == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "transformed 1 sessions: 1 loaded, 0 unchanged, 0 waiting_raw, 0 still_failing, "
+        "0 failed, 0 busy",
+        "session 9472 dropped 1 row of pit for driver 236, who is not in the session's drivers",
     ]
 
 

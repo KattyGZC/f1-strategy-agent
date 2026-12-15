@@ -25,6 +25,7 @@ from f1_strategy.application.transform import (
 from f1_strategy.domain.clean import (
     TRANSFORM_VERSION,
     CleanDataError,
+    DroppedRows,
     clean_session,
     content_hash,
 )
@@ -278,6 +279,20 @@ async def test_a_session_missing_raw_data_waits_and_the_others_load() -> None:
     assert outcomes(report) == {QUALIFYING_KEY: Outcome.LOADED, RACE_KEY: Outcome.WAITING_RAW}
     assert clean.states[RACE_KEY].status == RunStatus.WAITING_RAW
     assert RACE_KEY not in clean.loads
+
+
+@pytest.mark.anyio
+async def test_a_loaded_session_reports_the_rows_of_drivers_who_did_not_take_part() -> None:
+    raw, clean = FakeRaw(), FakeClean()
+    pits = raw.rows_of(request(Endpoint.PIT, RACE_KEY))
+    pits.append({**pits[0], "driver_number": 236})
+
+    report = await run(raw, clean)
+
+    race = next(session for session in report.outcomes if session.session_key == RACE_KEY)
+    assert race == SessionOutcome(
+        RACE_KEY, Outcome.LOADED, dropped=(DroppedRows(Endpoint.PIT, 236, 1),)
+    )
 
 
 @pytest.mark.anyio
