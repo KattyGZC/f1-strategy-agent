@@ -48,6 +48,8 @@ Entries are written with the `devlog` skill (`.claude/skills/devlog/`) at the en
 | 2026-12-13 | [01. Phase 6 closes: the seasons held, tool-turn text, readable results](2026-12-13-01-phase-6-closes.md) |
 | 2026-12-13 | [02. The expiry tests wait on the Redis clock](2026-12-13-02-expiry-tests-wait-on-redis-clock.md) |
 | 2026-12-14 | [01. Phase 7: intent and spec](2026-12-14-01-phase-7-intent-and-spec.md) |
+| 2026-12-14 | [02. Phase 7: design, the first full load and the plan](2026-12-14-02-phase-7-design.md) |
+| 2026-12-14 | [03. Phase 7 T1: the virtual safety car's 2026 wording](2026-12-14-03-vsc-wording.md) |
 
 ## Template
 
