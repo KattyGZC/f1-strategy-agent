@@ -275,10 +275,16 @@ def test_a_safety_car_window_runs_to_the_next_track_clear() -> None:
     assert neutralisation_windows(rows) == (Window(T0, T0 + timedelta(minutes=4)),)
 
 
-def test_a_virtual_safety_car_ends_on_green_and_a_red_flag_on_clear() -> None:
+@pytest.mark.parametrize(("deployed", "ending"), [
+    ("VIRTUAL SAFETY CAR DEPLOYED", "VIRTUAL SAFETY CAR ENDING"),  # 2023 to 2025
+    ("VSC DEPLOYED", "VSC ENDING"),  # 2026
+])  # fmt: skip
+def test_a_virtual_safety_car_ends_on_green_and_a_red_flag_on_clear(
+    deployed: str, ending: str
+) -> None:
     rows = [
-        race_control(1, T0, "VIRTUAL SAFETY CAR DEPLOYED"),
-        race_control(2, T0 + timedelta(minutes=1), "VIRTUAL SAFETY CAR ENDING"),
+        race_control(1, T0, deployed),
+        race_control(2, T0 + timedelta(minutes=1), ending),
         track_flag(3, T0 + timedelta(minutes=2), Flag.GREEN),
         track_flag(4, T0 + timedelta(minutes=5), Flag.RED),
         track_flag(5, T0 + timedelta(minutes=30), Flag.CLEAR),

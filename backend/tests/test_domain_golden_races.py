@@ -94,6 +94,8 @@ GOLDEN_HASHES = {
     "1": "f05f4368aaef22bc4bf1328ad9711495b5cd76e8ec442274a6e56a44f9f07e05",
     "2": "c5760b805285a9546d7a8c8f44f48de241cf9c88056e14c54a33716a494159e6",
     "3": "9125e8fb34e7db0127e65e78a306942139a76b3ea9eac733de9a0f41683e2d28",
+    # 4 reads the 2026 VSC wording, which no 2024 race holds: the same output as 3.
+    "4": "9125e8fb34e7db0127e65e78a306942139a76b3ea9eac733de9a0f41683e2d28",
 }
 
 
