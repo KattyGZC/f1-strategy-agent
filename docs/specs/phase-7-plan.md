@@ -35,9 +35,9 @@ Slices A and B are independent and can interleave. T10 needs the Hetzner account
 
 #### T1. Every neutralisation message OpenF1 writes
 
-- [ ] Read every distinct safety car message in `race_control` for 2023 to 2026 and fix the closed set in `domain/clean_laps.py` (`VSC DEPLOYED` and any other wording); an unknown one still fails loud, naming it.
-- [ ] Tests with the real messages as fixtures; ADR 0014 gets a dated note if the set changes what a clean lap is.
-- [ ] Find why one 2025 race is `not_calibrated` and fix it here or in T2, whichever owns the cause.
+- [x] Read every distinct safety car message in `race_control` for 2023 to 2026 and fix the closed set in `domain/clean_laps.py` (`VSC DEPLOYED` and any other wording); an unknown one still fails loud, naming it. Seven in the raw store; 2026 adds `VSC DEPLOYED` and `VSC ENDING`; `CALIBRATION_VERSION` 4.
+- [x] Tests with the real messages as fixtures; ADR 0014 gets a dated note if the set changes what a clean lap is. The note records the new wording; what a clean lap is does not change.
+- [x] Find why one 2025 race is `not_calibrated` and fix it here or in T2, whichever owns the cause. Spa 2025 (9939) is `not_identifiable`: every driver started on intermediates and stopped once between laps 12 and 14, so tyre age moves with the lap. Once 2026 calibrates, Zandvoort 2026 (11353) is `no_clean_laps`: 32 isolated rainy readings of 191, spread over the race, each open ADR 0014's 20-minute drying margin, and together they exclude 1050 slick laps although no driver fitted intermediates. Both follow ADR 0014 as written; whether a lone reading means a wet track is a model question, filed as [#59](https://github.com/KattyGZC/f1-strategy-agent/issues/59).
 
 Verification: `make check`, `make mutation`; `make calibrate` for 2026 calibrates the 13 races it failed. Size S. Depends on nothing.
 
