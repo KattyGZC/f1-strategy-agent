@@ -29,11 +29,19 @@ from f1_strategy.domain.tyres import Tyre, TyreLookup
 DRY_COMPOUNDS = (Compound.SOFT, Compound.MEDIUM, Compound.HARD)
 CALIBRATED_COMPOUNDS = (*DRY_COMPOUNDS, Compound.INTERMEDIATE)
 
-# The SafetyCar messages of the 2024 races (psql, 2026-11-12). A message outside both sets
-# fails the race, so new wording is never read as racing.
-NEUTRALISATION_STARTS = frozenset({"SAFETY CAR DEPLOYED", "VIRTUAL SAFETY CAR DEPLOYED"})
+# Every SafetyCar message OpenF1 wrote from 2023 to 2026 (raw store, 2026-12-14); 2026 shortened
+# the virtual safety car's to "VSC". A message outside both sets fails the race, so new wording
+# is never read as racing.
+NEUTRALISATION_STARTS = frozenset(
+    {"SAFETY CAR DEPLOYED", "VIRTUAL SAFETY CAR DEPLOYED", "VSC DEPLOYED"}
+)
 NEUTRALISATION_NOTICES = frozenset(
-    {"SAFETY CAR IN THIS LAP", "VIRTUAL SAFETY CAR ENDING", "SAFETY CAR THROUGH THE PIT LANE"}
+    {
+        "SAFETY CAR IN THIS LAP",
+        "SAFETY CAR THROUGH THE PIT LANE",
+        "VIRTUAL SAFETY CAR ENDING",
+        "VSC ENDING",
+    }
 )
 NEUTRALISATION_ENDS = frozenset({Flag.CLEAR, Flag.GREEN})
 

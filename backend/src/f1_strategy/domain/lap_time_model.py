@@ -32,7 +32,7 @@ from f1_strategy.domain.least_squares import SingularSystemError, least_squares
 from f1_strategy.domain.pit_loss import PitLoss, PitStopExclusion, measure_pit_loss
 
 # Raise whenever the calibration of the same clean rows changes, thresholds included.
-CALIBRATION_VERSION = "3"
+CALIBRATION_VERSION = "4"
 
 COEFFICIENT_DECIMALS = 6
 COEFFICIENT_SCALE = 10**COEFFICIENT_DECIMALS
