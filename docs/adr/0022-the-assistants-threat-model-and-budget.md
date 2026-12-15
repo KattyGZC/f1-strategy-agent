@@ -1,6 +1,6 @@
 # 0022. The assistant's threat model: read-only tools, enforced limits and a budget of our own
 
-- Status: Accepted
+- Status: Accepted; which Redis holds the budget superseded by 0029
 - Date: 2026-11-23
 
 ## Context
