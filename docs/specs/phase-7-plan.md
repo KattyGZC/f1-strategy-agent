@@ -1,0 +1,172 @@
+# Plan: Phase 7, production
+
+- Status: draft, 2026-12-14
+- Source: [the phase 7 spec](phase-7-production.md) and [ADR 0026](../adr/0026-one-vps-runs-the-compose-stack-deployed-by-sha.md) to [ADR 0030](../adr/0030-grafana-cloud-watches-the-host-and-mails-the-author.md), which bind where this plan differs.
+- Each task is one pull request, planned again in the session that starts it (owner check, evidence). A box is ticked in the pull request that closes it.
+
+## Overview
+
+The first slice makes every season load, because the first full load of 2026-12-14 showed the pipeline only ever ran on 2024 ([#57](https://github.com/KattyGZC/f1-strategy-agent/issues/57)) and production's first load would fail the same way. The second hardens the stack while it is still local: the assistant's Redis, the TLS edge, the production compose file, each tested in CI. The third reaches the server and deploys on merge. The fourth feeds and watches it. The phase closes on the spec's criteria, checked on the live address.
+
+## Dependency graph
+
+```
+T1 neutralisation messages ─┐
+T2 transform on real rows ──┼── T4 rebuild and refresh ── checkpoint A
+T3 2023 regulations ────────┘
+
+T5 the assistant's Redis ─┐
+T6 Caddy and real_ip ─────┼── T7 production compose in CI ── checkpoint B
+                          │
+T7 ── T8 images by SHA ── T9 deploy script and rollback
+T7 ── T10 the server ──── T11 deploy on merge ── checkpoint C
+
+T11 ── T12 Alloy, logs and dashboards ── T13 alerts and uptime
+T4 + T11 ── T14 the weekly timer and the first full load ── checkpoint D
+
+T1 to T14 ── T15 close the phase
+```
+
+Slices A and B are independent and can interleave. T10 needs the Hetzner account (ask first) and can start once T7 fixes what the host runs.
+
+## Tasks
+
+### Slice A: every season loads ([#57](https://github.com/KattyGZC/f1-strategy-agent/issues/57))
+
+#### T1. Every neutralisation message OpenF1 writes
+
+- [ ] Read every distinct safety car message in `race_control` for 2023 to 2026 and fix the closed set in `domain/clean_laps.py` (`VSC DEPLOYED` and any other wording); an unknown one still fails loud, naming it.
+- [ ] Tests with the real messages as fixtures; ADR 0014 gets a dated note if the set changes what a clean lap is.
+- [ ] Find why one 2025 race is `not_calibrated` and fix it here or in T2, whichever owns the cause.
+
+Verification: `make check`, `make mutation`; `make calibrate` for 2026 calibrates the 13 races it failed. Size S. Depends on nothing.
+
+#### T2. The transform reads the rows 2023 to 2026 really hold
+
+- [ ] A decision per cause, recorded as dated notes in ADR 0008: a stint whose last lap is before its first (a driver out on lap 1, a later stint), a stint with no compound, a race control message on lap 0, a non-numeric position (`RT` and every other code the results hold), a child row for a driver not in the session.
+- [ ] Each case tested with its real row as the fixture; no row is dropped without the rule that drops it.
+
+Verification: `make check`, `make mutation`; `make transform` for 2023, 2025 and 2026 exits 0 with no failed session. Size M. Depends on nothing.
+
+#### T3. The regulations of 2023
+
+- [ ] Add the 2023 Sporting Regulations to the manifest (ADR 0024), or record in ADR 0024 that 2023 is outside the assistant's rules and why.
+
+Verification: `make ingest-rules YEAR=2023` and `make embed YEAR=2023` exit 0, or the decision is recorded. Size S. Depends on nothing.
+
+#### T4. `make rebuild` and `make refresh`
+
+- [ ] `infra/refresh.sh`: the sweeps in order for one season, stopping at the first failure and logging the step and the sessions (ADR 0028); `make refresh` runs it for the season in progress, `make rebuild` for every season from 2023 with `ingest-rules` and `embed`.
+- [ ] Which season the refresh sweeps across New Year, and the limit for a session left waiting, fixed here.
+
+Verification: on a clean local stack, `make rebuild` exits 0 and is timed; a second run fetches nothing new. Size S. Depends on T1 to T3.
+
+**Checkpoint A.** Every season from 2023 loads, transforms and calibrates with no failure on a clean stack. Review with the author.
+
+### Slice B: the stack ready to be public
+
+#### T5. The assistant's own Redis
+
+- [ ] `assistant-redis` with append-only persistence and a volume; `ASSISTANT_REDIS_URI` in settings and `.env.example`; the budget ledger, the pause flag and the places move to it (ADR 0029).
+- [ ] A test restarts it and reads the day's and the month's spend back.
+
+Verification: `make check`. Size S. Depends on nothing.
+
+#### T6. Caddy in front, `real_ip` in nginx
+
+- [ ] nginx trusts `X-Forwarded-For` from Caddy's fixed address only (ADR 0027); `make edge-check` gains the two `real_ip` cases.
+- [ ] `infra/caddy/Caddyfile` for the production overrides; locally nginx stays the edge.
+
+Verification: `make check`, `make edge-check` against the production compose file. Size S. Depends on nothing.
+
+#### T7. The production compose file, tested in CI
+
+- [ ] `infra/compose.prod.yaml`: images by SHA, no published database or backend port, Caddy the only published service, a `mem_limit` per service (ADR 0026), `assistant-redis`, a fixed subnet with a fixed address for Caddy.
+- [ ] CI's `stack` job also starts it with local images and runs `make edge-check`.
+
+Verification: CI green; `docker compose ... config` shows no port but Caddy's. Size M. Depends on T5, T6.
+
+**Checkpoint B.** The production compose file runs in CI with Caddy, the persistent ledger and the `real_ip` checks. Review with the author.
+
+### Slice C: deploy on merge
+
+#### T8. Images by SHA in GitHub Container Registry
+
+- [ ] CI builds the backend and frontend once per green commit on `main`, tags them with the SHA, pushes them as public packages.
+- [ ] `GET /api/health` reports the image's SHA, from a build argument.
+
+Verification: a merge publishes both images; `docker run` of the backend image answers its SHA. Size S. Depends on T7.
+
+#### T9. The deploy script and its rollback
+
+- [ ] `infra/deploy.sh`: pull the SHA's images, migrate, start, smoke test (`/api/health` SHA and `/api/health/ready`), record the good SHA; on failure start the previous SHA, check it, exit non-zero naming both (ADR 0026).
+- [ ] CI runs the rollback path against a smoke test that fails on purpose.
+
+Verification: CI shows the rollback restoring the previous SHA. Size M. Depends on T8.
+
+#### T10. The server
+
+- [ ] **Ask first:** the author creates the Hetzner account and the CX23; Jael adds the DNS record.
+- [ ] `infra/server/cloud-init.yaml` (deploy user, key-only SSH, no root login, Docker with compose, unattended upgrades, swap, the systemd units) and the Hetzner Cloud Firewall (22, 80, 443).
+- [ ] A section in the README on creating the server from that file.
+
+Verification: a server made from the file; a port scan finds 22, 80 and 443 only; mongod 8 starts on its kernel. Size M. Depends on T7.
+
+#### T11. Deploy on merge
+
+- [ ] `.github/workflows/deploy.yml`: after CI on `main`, copy the commit's compose files and scripts over SSH with the pinned host key, write `.env` from GitHub Secrets, run `deploy.sh`.
+- [ ] The author adds the secrets in GitHub (application secrets, SSH key, host key).
+
+Verification: a merge reaches the address within 15 minutes and `/api/health` answers its SHA; HTTPS with a valid certificate, HTTP redirected. Size M. Depends on T9, T10.
+
+**Checkpoint C.** The app answers over HTTPS on the subdomain, deployed by a merge without a person; a broken deploy rolls itself back. Review with the author.
+
+### Slice D: fed and watched
+
+#### T12. Alloy, the logs and the dashboards
+
+- [ ] **Ask first:** the author creates the Grafana Cloud account.
+- [ ] Alloy in `compose.prod.yaml` with `infra/alloy/`: container logs, the journal, host metrics filtered under the series limit (ADR 0030).
+- [ ] Dashboards as files in `infra/grafana/`, applied by a make target: request rate, error rate, latency p90, spend per day, memory per container.
+
+Verification: a request id found in Grafana Cloud end to end; every panel shows data from the live host. Size M. Depends on T11.
+
+#### T13. Alerts by email and the uptime check
+
+- [ ] The synthetic check of `/api/health/ready`, at the frequency the free quota allows within 5 minutes.
+- [ ] Rules: site down or not ready, host memory or disk, refresh failed or missing for 8 days, a session waiting past the limit.
+
+Verification: stopping the backend on the server mails the author within 5 minutes; starting it again resolves the alert. Size S. Depends on T12.
+
+#### T14. The weekly timer and the first full load
+
+- [ ] `f1-refresh.timer` and `.service` (ADR 0028) installed by cloud-init and by the deploy when they change; `refresh.sh` and `deploy.sh` share one lock (ADR 0028).
+- [ ] **Ask first:** the first `make rebuild` on the server, timed, recorded in the devlog.
+
+Verification: the timer is listed as active; the rebuild exits 0; a race of each season replays, simulates and is answered by the assistant on the live address. Size M. Depends on T4, T11.
+
+**Checkpoint D.** Every success criterion of the spec checked on the live address. Review with the author.
+
+#### T15. Close the phase
+
+- [ ] `README.md` and `README.es.md` give the public address and how the server is run; `AGENTS.md` moves phase 7 to Done and lists the new paths; the spec's status is closed.
+
+Verification: `make check`. Size S. Depends on T1 to T14.
+
+## Before the first deploy
+
+- The author creates the Hetzner and Grafana Cloud accounts, asks Jael for the DNS record, and adds the secrets in GitHub. Each is asked for in its task.
+
+## Risks
+
+| Risk | Impact | Mitigation |
+|---|---|---|
+| The CX23 is out of stock in Germany | Medium: no host | Another EU provider with 4 GB under the budget, recorded in ADR 0026 |
+| Real traffic or a refresh pushes a service past its cap | Medium: OOM kill, a restart | Memory alerts per container (T13); the 8 GB plan, measured first |
+| More data shapes break the pipeline after 2026 | Medium: a refresh fails | The refresh stops loud at the step and session (T4, T13); fixes go through the same tests as T1 and T2 |
+| The synthetic check's free quota does not allow a 5-minute alert | Low | Read when the account is made; the check runs less often or from one probe |
+| GitHub Actions is down during a merge | Low: the deploy waits | Nothing to do on the server; the next green merge deploys |
+
+## Open questions
+
+- None from the design session; the spec's seven are answered in ADRs 0026 to 0030.
