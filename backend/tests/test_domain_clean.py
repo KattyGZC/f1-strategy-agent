@@ -11,6 +11,7 @@ from f1_strategy.domain.clean import (
     TRANSFORM_VERSION,
     CleanDataError,
     Compound,
+    DroppedRows,
     Lap,
     Pit,
     RaceControl,
@@ -29,6 +30,11 @@ from tests.samples import QUALIFYING, RACE, Sample, sample
 # under an old version.
 GOLDEN = {
     "1": (
+        "bc0e46463d1779eb19a671442ef83db48d8367d7402d2381a8b7d7c089bdcc1c",
+        "55d061f834f95c2a203c6a960084b020d8d7f380071dcf51f68d2d219ee8b3d1",
+    ),
+    # 2 reads rows of 2023, 2025 and 2026 that the 2024 sample does not hold: the same rows as 1.
+    "2": (
         "bc0e46463d1779eb19a671442ef83db48d8367d7402d2381a8b7d7c089bdcc1c",
         "55d061f834f95c2a203c6a960084b020d8d7f380071dcf51f68d2d219ee8b3d1",
     ),
@@ -282,8 +288,8 @@ def test_stints_may_share_the_lap_of_the_stop() -> None:
             id="a required integer missing",
         ),
         pytest.param(
-            with_row(RACE, Endpoint.STINTS, 0, compound=None),
-            "stints row 0: compound is null",
+            with_row(RACE, Endpoint.RACE_CONTROL, 0, category=None),
+            "race_control row 0: category is null",
             id="a required closed-set value missing",
         ),
         pytest.param(
@@ -429,6 +435,93 @@ def test_a_stint_without_an_end_still_lets_the_later_stints_be_compared() -> Non
 
     assert rejected(data.raw()) == (
         "stints: driver 1 stint 3 starts on lap 40, stint 2 ended on lap 37"
+    )
+
+
+def test_a_stint_of_no_lap_is_kept() -> None:
+    # As 9979 driver 10 (Monaco 2025): a set fitted for the start, changed before lap 1 ended.
+    data = sample(RACE)
+    stints = data.driver_rows(Endpoint.STINTS, 1)
+    for row in stints:
+        row["stint_number"] = integer(row["stint_number"]) + 1
+    no_lap = {**stints[0], "stint_number": 1, "compound": "MEDIUM", "lap_start": 1, "lap_end": 0}
+    data.rows[Endpoint.STINTS].append(no_lap)
+
+    clean = clean_session(data.raw())
+
+    assert [
+        (stint.stint_number, stint.lap_start, stint.lap_end)
+        for stint in clean.stints
+        if stint.driver_number == 1
+    ] == [(1, 1, 0), (2, 1, 17), (3, 18, 37), (4, 38, 57)]
+
+
+def test_a_stint_ending_laps_before_it_starts_keeps_no_lap_range() -> None:
+    # As 9693 driver 30 stint 3 (Melbourne 2025): 3 to 1, which no reading explains.
+    data = sample(RACE)
+    second = next(row for row in data.driver_rows(Endpoint.STINTS, 1) if row["stint_number"] == 2)
+    second["lap_end"] = integer(second["lap_start"]) - 2
+
+    clean = clean_session(data.raw())
+
+    stint = next(s for s in clean.stints if (s.driver_number, s.stint_number) == (1, 2))
+    assert (stint.compound, stint.lap_start, stint.lap_end) == (Compound.HARD, None, None)
+
+
+def test_a_stint_with_no_compound_is_unknown() -> None:
+    # As 9883 driver 43 stint 2 (Austin 2025 sprint).
+    raw = with_row(RACE, Endpoint.STINTS, 0, compound=None)
+
+    assert clean_session(raw).stints[0].compound == Compound.UNKNOWN
+
+
+def test_a_race_control_message_on_lap_0_is_on_lap_1() -> None:
+    # As 11234 seq 0 (Melbourne 2026), sent before the start.
+    raw = with_row(RACE, Endpoint.RACE_CONTROL, 0, lap_number=0)
+
+    assert clean_session(raw).race_control[0].lap_number == 1
+
+
+def test_a_retired_result_has_no_position() -> None:
+    # As 11384 driver 6 (Singapore 2026 qualifying).
+    raw = with_row(RACE, Endpoint.SESSION_RESULT, 3, position="RT")
+
+    result = next(row for row in clean_session(raw).results if row.driver_number == 16)
+    assert (result.position, result.dnf, result.dns, result.dsq) == (None, False, False, False)
+
+
+def test_a_position_code_outside_the_known_set_fails_the_session() -> None:
+    raw = with_row(RACE, Endpoint.SESSION_RESULT, 3, position="DQ")
+
+    assert rejected(raw) == "session_result row 3: position must be an integer, got 'DQ'"
+
+
+def test_rows_of_a_driver_who_never_took_part_are_dropped_and_counted() -> None:
+    # As 11400 (Mexico 2026 qualifying, a pit of driver 236) and 9951 (Spielberg 2025
+    # qualifying, one-lap stints of drivers not on the grid).
+    data = sample(RACE)
+    data.rows[Endpoint.PIT].append({**data.rows[Endpoint.PIT][0], "driver_number": 236})
+    stint = data.driver_rows(Endpoint.STINTS, 1)[0]
+    data.rows[Endpoint.STINTS].extend({**stint, "driver_number": n} for n in (8, 3))
+
+    clean = clean_session(data.raw())
+
+    kept = {pit.driver_number for pit in clean.pits} | {s.driver_number for s in clean.stints}
+    assert kept == {1, 11, 16, 55}
+    assert clean.dropped == (
+        DroppedRows(Endpoint.PIT, 236, 1),
+        DroppedRows(Endpoint.STINTS, 3, 1),
+        DroppedRows(Endpoint.STINTS, 8, 1),
+    )
+
+
+@pytest.mark.parametrize("endpoint", [Endpoint.LAPS, Endpoint.SESSION_RESULT])
+def test_a_driver_with_laps_or_a_result_missing_from_the_drivers_fails(endpoint: Endpoint) -> None:
+    data = sample(RACE)
+    data.rows[endpoint].append({**data.rows[endpoint][0], "driver_number": 236})
+
+    assert rejected(data.raw()) == (
+        f"{endpoint}: driver 236 has rows but is not in the session's drivers"
     )
 
 

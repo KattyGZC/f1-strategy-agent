@@ -235,6 +235,13 @@ async def _transform(
         session_types = args.session_types or DEFAULT_SESSION_TYPES
         report = await transform(args.year, frozenset(session_types), clock())
     print(_transform_summary(report))
+    for session in report.outcomes:
+        for dropped in session.dropped:
+            print(
+                f"session {session.session_key} dropped {dropped.rows} "
+                f"row{'s' if dropped.rows > 1 else ''} of {dropped.endpoint} for driver "
+                f"{dropped.driver_number}, who is not in the session's drivers"
+            )
     for failure in report.failures:
         print(f"session {failure.session_key} failed: {failure.error}", file=sys.stderr)
     return 1 if report.failures else 0

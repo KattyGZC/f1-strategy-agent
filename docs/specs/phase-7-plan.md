@@ -43,8 +43,8 @@ Verification: `make check`, `make mutation`; `make calibrate` for 2026 calibrate
 
 #### T2. The transform reads the rows 2023 to 2026 really hold
 
-- [ ] A decision per cause, recorded as dated notes in ADR 0008: a stint whose last lap is before its first (a driver out on lap 1, a later stint), a stint with no compound, a race control message on lap 0, a non-numeric position (`RT` and every other code the results hold), a child row for a driver not in the session.
-- [ ] Each case tested with its real row as the fixture; no row is dropped without the rule that drops it.
+- [x] A decision per cause, recorded as dated notes in ADR 0008: a stint whose last lap is before its first (a driver out on lap 1, a later stint), a stint with no compound, a race control message on lap 0, a non-numeric position (`RT` and every other code the results hold), a child row for a driver not in the session. Every raw row of the 234 sessions was read against every schema check first: these five are all there are. One note in ADR 0008, `TRANSFORM_VERSION` 2, migration 0008.
+- [x] Each case tested with its real row as the fixture; no row is dropped without the rule that drops it. The transform prints each dropped row's session, endpoint and driver.
 
 Verification: `make check`, `make mutation`; `make transform` for 2023, 2025 and 2026 exits 0 with no failed session. Size M. Depends on nothing.
 
