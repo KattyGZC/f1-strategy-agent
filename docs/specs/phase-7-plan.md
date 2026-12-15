@@ -50,7 +50,7 @@ Verification: `make check`, `make mutation`; `make transform` for 2023, 2025 and
 
 #### T3. The regulations of 2023
 
-- [ ] Add the 2023 Sporting Regulations to the manifest (ADR 0024), or record in ADR 0024 that 2023 is outside the assistant's rules and why.
+- [x] Add the 2023 Sporting Regulations to the manifest (ADR 0024), or record in ADR 0024 that 2023 is outside the assistant's rules and why. Added: the listing's 8 issues. Two prints of 2023 broke the reading ("issue N" in lowercase, article 40's heading without its parenthesis); both are read now, `CHUNKER_VERSION` 2, and 2024 Issues 1 to 3 read whole with them.
 
 Verification: `make ingest-rules YEAR=2023` and `make embed YEAR=2023` exit 0, or the decision is recorded. Size S. Depends on nothing.
 

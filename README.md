@@ -49,7 +49,7 @@ Phase 6, the assistant:
 
 - **The assistant screen**, the Assistant tab (`#/assistant`): the suggested questions, which ask at a tap, and a question box that holds the API's length limit, with one line saying the question is sent to the model providers and stored nowhere. The answer shows the tools it ran as steps while they run, then streams its prose as paragraphs, bullet lines and bold, read by the frontend's own parser and never rendered as HTML, so a link or markup the model writes stays plain text ([ADR 0022](docs/adr/0022-the-assistants-threat-model-and-budget.md)). Each citation opens a panel with the row it names, under the clean model's column names, or with the simulation it names: the strategies asked for and the simulator's answer, as the Simulator tab shows it. Text the model writes before it calls a tool goes away when the tool starts, so only the answer stays. An answer that ends early shows its message and request id; a refused question shows why and offers a suggested question at a tap. While the assistant is disabled the tab says so; while it is paused it also replays a recorded answer at its real pace. The replay and simulator tabs work either way.
 
-- **The FIA Sporting Regulations, kept per edition** ([ADR 0024](docs/adr/0024-regulations-by-edition-embedded-in-pgvector.md)): a committed manifest lists every edition of 2024 to 2026 (2026's Section B) with its issue, revision, issue date, URL on fia.com and SHA-256, and `make ingest-rules` stores each PDF in MongoDB as received. `make embed` splits each stored edition into its numbered rules and embeds them with Voyage AI's `voyage-4` into pgvector; a rerun embeds only the chunks that changed. The assistant's `search_rules` searches the edition in force on the day of the race asked about, and cites each article with an excerpt and a link to its page of the FIA's PDF; it needs a `VOYAGE_API_KEY` too, and `RULES_*` settings bound it.
+- **The FIA Sporting Regulations, kept per edition** ([ADR 0024](docs/adr/0024-regulations-by-edition-embedded-in-pgvector.md)): a committed manifest lists every edition of 2023 to 2026 (2026's Section B) with its issue, revision, issue date, URL on fia.com and SHA-256, and `make ingest-rules` stores each PDF in MongoDB as received. `make embed` splits each stored edition into its numbered rules and embeds them with Voyage AI's `voyage-4` into pgvector; a rerun embeds only the chunks that changed. The assistant's `search_rules` searches the edition in force on the day of the race asked about, and cites each article with an excerpt and a link to its page of the FIA's PDF; it needs a `VOYAGE_API_KEY` too, and `RULES_*` settings bound it.
 
 ## Run it locally
 
@@ -68,7 +68,7 @@ Ingest raw data while the stack is up:
 make ingest YEAR=2026              # settled Race and Qualifying sessions, about 20 minutes per full season
 make ingest-telemetry              # car_data and location of the latest settled Grand Prix
 make ingest-telemetry SESSION=9472 # or of another session (2024 Bahrain race); either replaces the stored telemetry
-make ingest-rules YEAR=2024        # the editions of a season's FIA Sporting Regulations in the manifest, 2024 to 2026
+make ingest-rules YEAR=2024        # the editions of a season's FIA Sporting Regulations in the manifest, 2023 to 2026
 make embed YEAR=2024               # split and embed those editions with Voyage AI, about 2 minutes per season
 ```
 

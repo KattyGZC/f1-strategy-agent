@@ -33,11 +33,13 @@ class RuleEdition:
         return hashlib.sha256(content).hexdigest() != self.sha256
 
 
-CHUNKER_VERSION = "1"
+CHUNKER_VERSION = "2"
 RULE_CHUNK_MAX_CHARS = 3000
 PAGE_HEADER_MAX_LINES = 8
 
-_PAGE_HEADER_END = re.compile(r"\bIssue \d+$")
+# 2023's Issues 5 and 6 print "issue 5" and "issue 6" in their page headers, and Issues 7
+# and 8 print "issue 7" and "issue 8" from their first appendix on.
+_PAGE_HEADER_END = re.compile(r"\bissue \d+$", re.IGNORECASE)
 _APPENDIX = re.compile(r"APPENDIX\b")
 _STARTS_A_RULE = re.compile(r"$|[A-Z\d(\"\u201c]|[a-z][.)]\s+[A-Z\"\u201c]")
 _POINT = re.compile(r"(?:[a-z]|[ivx]{2,4})[.)]\s")
@@ -84,7 +86,10 @@ class _Numbering:
 _NUMBERINGS = {
     RulesDocument.SPORTING: _Numbering(
         prefix="",
-        article=re.compile(r"(\d{1,2})\)\s+(.+)"),
+        # 2023 Issues 6 to 8 and 2024 Issues 1 to 3 print "40 PRE-SPRINT AND PRE-RACE PARC
+        # FERME" without its parenthesis. Such a heading is in capitals and, unlike its line
+        # in the contents list, ends in no page number.
+        article=re.compile(r"(\d{1,2})(?:\)|(?=\s+[^a-z]*[^a-z\d\s]$))\s+(.+)"),
         numbered=re.compile(r"([1-9]\d?\.\d{1,2})(?:\s+(.*))?"),
         rule_depth=2,
     ),

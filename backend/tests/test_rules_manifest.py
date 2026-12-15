@@ -40,10 +40,11 @@ def test_an_entry_becomes_an_edition(tmp_path: Path) -> None:
     )
 
 
-def test_the_committed_manifest_lists_every_edition_of_2024_to_2026() -> None:
+def test_the_committed_manifest_lists_every_edition_of_2023_to_2026() -> None:
     editions = load_rules_manifest()
 
     assert Counter((edition.season, edition.document) for edition in editions) == {
+        (2023, RulesDocument.SPORTING): 8,
         (2024, RulesDocument.SPORTING): 8,
         (2025, RulesDocument.SPORTING): 5,
         (2026, RulesDocument.SPORTING_SECTION_B): 9,
@@ -54,7 +55,7 @@ def test_the_committed_manifest_lists_every_edition_of_2024_to_2026() -> None:
 def test_the_committed_manifest_dates_each_season_in_issue_order() -> None:
     editions = load_rules_manifest()
 
-    for season in (2024, 2025, 2026):
+    for season in (2023, 2024, 2025, 2026):
         in_season = [edition for edition in editions if edition.season == season]
         by_issue = sorted(in_season, key=lambda edition: (edition.issue, edition.revision))
         assert [edition.issue_date for edition in by_issue] == sorted(

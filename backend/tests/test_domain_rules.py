@@ -179,6 +179,9 @@ def test_a_rule_runs_across_pages_from_the_page_it_starts_on() -> None:
         ("2.1 A rule of an article not yet opened.",),
         ("3) THE ARTICLE AFTER THE NEXT",),
         ("1) THE ARTICLE ALREADY READ",),
+        ("2 THE NEXT ARTICLE IN THE CONTENTS 47",),
+        ("2 minutes before the start.",),
+        ("2 The next article in lowercase",),
     ],
 )
 def test_a_number_that_does_not_open_the_next_rule_stays_in_the_text(
@@ -204,6 +207,13 @@ def test_a_number_ahead_in_its_article_opens_a_rule_when_it_reads_like_one(
     line: str, text: str
 ) -> None:
     assert split_2024(line) == (chunk("1.4", "REGULATIONS", 1, text),)
+
+
+def test_an_article_heading_in_capitals_opens_the_article_without_its_parenthesis() -> None:
+    assert split_2024("1.2 The rule.", "2 PRE-RACE PARC FERME", "2.1 The car.") == (
+        chunk("1.2", "REGULATIONS", 1, "The rule."),
+        chunk("2.1", "PRE-RACE PARC FERME", 1, "The car."),
+    )
 
 
 def test_a_number_alone_on_its_line_opens_a_rule_with_the_lines_after_it() -> None:
@@ -282,6 +292,19 @@ def test_an_empty_page_is_skipped() -> None:
     pages = [page_2024("1) REGULATIONS", "1.1 First."), " \n ", page_2024("1.2 Second.")]
 
     assert split_edition(EDITION, pages)[1] == chunk("1.2", "REGULATIONS", 3, "Second.")
+
+
+def test_a_page_header_may_write_its_issue_in_lowercase() -> None:
+    page = "\n".join(
+        (
+            "2023 Formula 1 Sporting Regulations 2/114 25 April 2023 ",
+            "(c)2023 Federation Internationale de l'Automobile  issue 5 ",
+            "1) REGULATIONS",
+            "1.1 First.",
+        )
+    )
+
+    assert split_edition(EDITION, [page]) == (chunk("1.1", "REGULATIONS", 1, "First."),)
 
 
 def test_a_page_without_its_header_names_the_page_and_the_edition() -> None:

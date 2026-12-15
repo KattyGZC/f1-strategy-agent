@@ -446,11 +446,11 @@ def test_rules_exits_1_when_the_fia_does_not_serve_an_edition(
 def test_rules_of_a_season_the_committed_manifest_does_not_list_exits_1(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    exit_code = run_rules(["rules", "--year", "2023"])
+    exit_code = run_rules(["rules", "--year", "2022"])
 
     assert exit_code == 1
     assert capsys.readouterr().err == (
-        "rules ingestion failed: the rules manifest lists no edition of 2023\n"
+        "rules ingestion failed: the rules manifest lists no edition of 2022\n"
     )
 
 

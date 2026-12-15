@@ -1,5 +1,77 @@
 [
   {
+    "season": 2023,
+    "document": "sporting",
+    "issue": 1,
+    "revision": 1,
+    "issue_date": "2022-07-19",
+    "url": "https://www.fia.com/sites/default/files/fia_2023_formula_1_sporting_regulations_-_issue_1_-_2022-07-19.pdf",
+    "sha256": "75aec5306b316209c9a22757fb5c14c5e8457c04697f70991108d6f2365a6e67"
+  },
+  {
+    "season": 2023,
+    "document": "sporting",
+    "issue": 2,
+    "revision": 1,
+    "issue_date": "2022-09-30",
+    "url": "https://www.fia.com/sites/default/files/fia_2023_formula_1_sporting_regulations_-_issue_2_-_2022-09-30.pdf",
+    "sha256": "d7973931aeff9843aac8a90ad6773206a1048c74b6e3dabf8543006c0ab9b380"
+  },
+  {
+    "season": 2023,
+    "document": "sporting",
+    "issue": 3,
+    "revision": 1,
+    "issue_date": "2022-10-19",
+    "url": "https://www.fia.com/sites/default/files/fia_2023_formula_1_sporting_regulations_-_issue_3_-_2022-10-19_0.pdf",
+    "sha256": "c80bf2a22e581f4cad16429bcaf789b84c840f21164794ba3e32b126449fc4c7"
+  },
+  {
+    "season": 2023,
+    "document": "sporting",
+    "issue": 4,
+    "revision": 1,
+    "issue_date": "2023-02-22",
+    "url": "https://www.fia.com/sites/default/files/fia_2023_formula_1_sporting_regulations_-_issue_4_-_2023-02-22.pdf",
+    "sha256": "1abe025bc87e7a8d86b54088704cc08c21a259a462c5cc635bfc32904b51de7c"
+  },
+  {
+    "season": 2023,
+    "document": "sporting",
+    "issue": 5,
+    "revision": 1,
+    "issue_date": "2023-04-25",
+    "url": "https://www.fia.com/sites/default/files/fia_2023_formula_1_sporting_regulations_-_issue_5_-_2023-04-25_0.pdf",
+    "sha256": "e4fd13d258bd2d6eb86cb01e6a7c19f1b351b679293d4c2323cf48ced9a503c5"
+  },
+  {
+    "season": 2023,
+    "document": "sporting",
+    "issue": 6,
+    "revision": 1,
+    "issue_date": "2023-08-31",
+    "url": "https://www.fia.com/sites/default/files/fia_2023_formula_1_sporting_regulations_-_issue_6_-_2023-08-31.pdf",
+    "sha256": "39bfa959980c8e3b82a206969534cca1474c3fca7e6ce05e458450dca24f6c21"
+  },
+  {
+    "season": 2023,
+    "document": "sporting",
+    "issue": 7,
+    "revision": 1,
+    "issue_date": "2023-10-25",
+    "url": "https://www.fia.com/sites/default/files/fia_2023_formula_1_sporting_regulations_-_issue_7_-_2023-10-25-v2.pdf",
+    "sha256": "e663542dc1f8de17ba68cd70b792639e05dbd7ed65f3e64797f00701647e5a23"
+  },
+  {
+    "season": 2023,
+    "document": "sporting",
+    "issue": 8,
+    "revision": 1,
+    "issue_date": "2023-12-06",
+    "url": "https://www.fia.com/sites/default/files/fia_2023_formula_1_sporting_regulations_-_issue_8_-_2023-12-06_0.pdf",
+    "sha256": "5849b028377c970329a94c7a15bc813bfe81af42651901dd2a9bac8e6a63eed7"
+  },
+  {
     "season": 2024,
     "document": "sporting",
     "issue": 1,
