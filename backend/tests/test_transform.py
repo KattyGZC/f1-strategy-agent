@@ -260,12 +260,12 @@ async def test_a_new_transform_version_reloads_every_session(
 ) -> None:
     raw, clean = FakeRaw(), FakeClean()
     await run(raw, clean)
-    monkeypatch.setattr(transform, "TRANSFORM_VERSION", "2")
+    monkeypatch.setattr(transform, "TRANSFORM_VERSION", "next")
 
     report = await run(raw, clean)
 
     assert set(outcomes(report).values()) == {Outcome.LOADED}
-    assert {load.version.transform_version for load in clean.loads.values()} == {"2"}
+    assert {load.version.transform_version for load in clean.loads.values()} == {"next"}
 
 
 @pytest.mark.anyio

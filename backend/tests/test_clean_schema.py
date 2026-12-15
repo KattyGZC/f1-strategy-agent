@@ -210,6 +210,12 @@ def test_a_measured_row_is_accepted(connection: psycopg.Connection, table: str) 
     assert count(connection, table) == 1
 
 
+def test_a_stint_of_no_lap_is_accepted(connection: psycopg.Connection) -> None:
+    insert(connection, "stint", {**ROWS["stint"], "lap_start": 18})
+
+    assert count(connection, "stint") == 1
+
+
 def test_qualifying_phases_belong_to_a_result(connection: psycopg.Connection) -> None:
     with pytest.raises(errors.ForeignKeyViolation):
         insert(connection, "qualifying_phase_result", QUALIFYING_PHASE)
@@ -260,10 +266,10 @@ def test_deleting_a_session_deletes_everything_it_owns(connection: psycopg.Conne
         ),
         pytest.param(
             "stint",
-            {"lap_start": 18},
+            {"lap_start": 19},
             errors.CheckViolation,
             "stint_laps_ordered",
-            id="stint ending before it starts",
+            id="stint ending laps before it starts",
         ),
         pytest.param(
             "interval",

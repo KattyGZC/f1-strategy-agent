@@ -7,14 +7,14 @@ the same content hash. Field names are the column names of the clean schema.
 import hashlib
 import json
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import astuple, dataclass, fields
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from enum import StrEnum
 from itertools import pairwise
-from typing import TYPE_CHECKING, NoReturn
+from typing import TYPE_CHECKING, NoReturn, Protocol
 
 if TYPE_CHECKING:
     from _typeshed import SupportsRichComparison
@@ -30,11 +30,14 @@ from f1_strategy.domain.openf1 import (
 
 # Raise whenever the clean rows of the same raw input change. The golden test pins it to the
 # content hash of a fixed input, so a change in output without a new version fails CI.
-TRANSFORM_VERSION = "1"
+TRANSFORM_VERSION = "2"
 
 QUALIFYING_PHASES = 3
 LAPS_BEHIND = re.compile(r"\+(\d+) LAPS?")
 GMT_OFFSET = re.compile(r"(-?)(\d{2}):(\d{2}):(\d{2})")
+# The codes OpenF1 writes for a result with no classified position, where it usually writes null
+# ("RT", retired, in 11384); another code fails the session (ADR 0008).
+UNCLASSIFIED_POSITIONS = frozenset({"RT"})
 
 
 class CircuitType(StrEnum):
@@ -86,6 +89,21 @@ class CleanDataError(ValueError):
         super().__init__(f"{where}: {problem}")
         self.endpoint = endpoint
         self.row = row
+
+
+@dataclass(frozen=True, order=True)
+class DroppedRows:
+    """Rows of a driver missing from the session's drivers, with no lap and no result there: a
+    number that did not take part, not a driver whose details are missing (ADR 0008)."""
+
+    endpoint: Endpoint
+    driver_number: int
+    rows: int
+
+
+class _OfOneDriver(Protocol):
+    @property
+    def driver_number(self) -> int: ...
 
 
 @dataclass(frozen=True)
@@ -311,6 +329,7 @@ class CleanSession:
     starting_grid: tuple[StartingGrid, ...]
     overtakes: tuple[Overtake, ...]
     team_radio: tuple[TeamRadio, ...]
+    dropped: tuple[DroppedRows, ...]
 
     def tables(self) -> tuple[tuple[str, tuple[CleanRow, ...]], ...]:
         """The session's own rows by table, parents before children, as they are written."""
@@ -345,18 +364,32 @@ def clean_session(raw: RawSession) -> CleanSession:
             for index, row in enumerate(raw.rows.get(endpoint, ()))
         ]
 
+    drivers = _sorted(Endpoint.DRIVERS, parse(Endpoint.DRIVERS, _driver), _driver_key)
+    taking_part = frozenset(driver.driver_number for driver in drivers)
+    laps = parse(Endpoint.LAPS, _lap)
     results, phases = _results(parse(Endpoint.SESSION_RESULT, _ResultParts.read), session)
-    stints = _sorted(Endpoint.STINTS, parse(Endpoint.STINTS, _stint), _driver_stint)
+    _check_taking_part(Endpoint.LAPS, laps, taking_part)
+    _check_taking_part(Endpoint.SESSION_RESULT, results, taking_part)
+    dropped: list[DroppedRows] = []
+
+    def own[R: _OfOneDriver](endpoint: Endpoint, parse_row: Callable[["_Reader"], R]) -> list[R]:
+        """The endpoint's rows of the drivers taking part; the others are counted in `dropped`."""
+        rows = parse(endpoint, parse_row)
+        absent = Counter(row.driver_number for row in rows if row.driver_number not in taking_part)
+        dropped.extend(DroppedRows(endpoint, number, count) for number, count in absent.items())
+        return [row for row in rows if row.driver_number in taking_part]
+
+    stints = _sorted(Endpoint.STINTS, own(Endpoint.STINTS, _stint), _driver_stint)
     _check_consecutive_stints(stints)
     return CleanSession(
         meeting=meeting,
         session=session,
-        drivers=_sorted(Endpoint.DRIVERS, parse(Endpoint.DRIVERS, _driver), _driver_key),
-        laps=_sorted(Endpoint.LAPS, parse(Endpoint.LAPS, _lap), _driver_lap),
+        drivers=drivers,
+        laps=_sorted(Endpoint.LAPS, laps, _driver_lap),
         stints=stints,
-        pits=_sorted(Endpoint.PIT, parse(Endpoint.PIT, _pit), _driver_lap),
-        intervals=_sorted(Endpoint.INTERVALS, parse(Endpoint.INTERVALS, _interval), _driver_date),
-        positions=_sorted(Endpoint.POSITION, parse(Endpoint.POSITION, _position), _driver_date),
+        pits=_sorted(Endpoint.PIT, own(Endpoint.PIT, _pit), _driver_lap),
+        intervals=_sorted(Endpoint.INTERVALS, own(Endpoint.INTERVALS, _interval), _driver_date),
+        positions=_sorted(Endpoint.POSITION, own(Endpoint.POSITION, _position), _driver_date),
         race_control=tuple(
             _race_control(_Reader(row, Endpoint.RACE_CONTROL, seq, session.session_key), seq)
             for seq, row in enumerate(raw.rows.get(Endpoint.RACE_CONTROL, ()))
@@ -366,10 +399,11 @@ def clean_session(raw: RawSession) -> CleanSession:
         # Unique because the results are: each result has one row per phase.
         qualifying_phases=tuple(sorted(phases, key=_driver_phase)),
         starting_grid=_sorted(
-            Endpoint.STARTING_GRID, parse(Endpoint.STARTING_GRID, _grid), _driver_key
+            Endpoint.STARTING_GRID, own(Endpoint.STARTING_GRID, _grid), _driver_key
         ),
         overtakes=_sorted(Endpoint.OVERTAKES, parse(Endpoint.OVERTAKES, _overtake), _overtake_key),
-        team_radio=_sorted(Endpoint.TEAM_RADIO, parse(Endpoint.TEAM_RADIO, _radio), _driver_date),
+        team_radio=_sorted(Endpoint.TEAM_RADIO, own(Endpoint.TEAM_RADIO, _radio), _driver_date),
+        dropped=tuple(sorted(dropped)),
     )
 
 
@@ -598,13 +632,19 @@ def _lap(row: _Reader) -> Lap:
 
 
 def _stint(row: _Reader) -> Stint:
+    lap_start, lap_end = row.opt_integer("lap_start"), row.opt_integer("lap_end")
+    # A last lap one before the first is a stint of no lap: a set fitted and changed before a lap
+    # ended on it. Further back is no range any reading explains, so its laps are unknown.
+    if lap_start is not None and lap_end is not None and lap_end < lap_start - 1:
+        lap_start, lap_end = None, None
     return Stint(
         session_key=row.integer("session_key"),
         driver_number=row.integer("driver_number"),
         stint_number=row.integer("stint_number"),
-        compound=row.enum("compound", Compound),
-        lap_start=row.opt_integer("lap_start"),
-        lap_end=row.opt_integer("lap_end"),
+        # OpenF1 writes null as well as UNKNOWN for a tyre it does not name.
+        compound=row.opt_enum("compound", Compound) or Compound.UNKNOWN,
+        lap_start=lap_start,
+        lap_end=lap_end,
         tyre_age_at_start=row.integer("tyre_age_at_start"),
     )
 
@@ -651,6 +691,7 @@ def _position(row: _Reader) -> Position:
 def _race_control(row: _Reader, seq: int) -> RaceControl:
     # No natural key: several messages share an instant. The row's position in its raw document
     # is the key, stable because raw documents are never rewritten (ADR 0004).
+    lap_number = row.opt_integer("lap_number")
     return RaceControl(
         session_key=row.integer("session_key"),
         seq=seq,
@@ -660,7 +701,8 @@ def _race_control(row: _Reader, seq: int) -> RaceControl:
         scope=row.opt_enum("scope", FlagScope),
         sector=row.opt_integer("sector"),
         driver_number=row.opt_integer("driver_number"),
-        lap_number=row.opt_integer("lap_number"),
+        # Messages sent before the start are on lap 1, except in two 2026 sessions that write 0.
+        lap_number=1 if lap_number == 0 else lap_number,
         qualifying_phase=row.opt_integer("qualifying_phase"),
         message=row.text("message"),
     )
@@ -717,7 +759,7 @@ def _results(
             SessionResult(
                 session_key=row.integer("session_key"),
                 driver_number=row.integer("driver_number"),
-                position=row.opt_integer("position"),
+                position=_classified_position(row),
                 number_of_laps=row.opt_integer("number_of_laps"),
                 dnf=row.boolean("dnf"),
                 dns=row.boolean("dns"),
@@ -729,6 +771,13 @@ def _results(
             )
         )
     return results, phases
+
+
+def _classified_position(row: _Reader) -> int | None:
+    value = row.value("position")
+    if isinstance(value, str) and value in UNCLASSIFIED_POSITIONS:
+        return None
+    return row.opt_integer("position")
 
 
 def _phases(part: _ResultParts) -> list[QualifyingPhaseResult]:
@@ -815,6 +864,19 @@ def _check_consecutive_stints(stints: tuple[Stint, ...]) -> None:
                     f"{current.lap_start}, stint {previous.stint_number} ended on lap "
                     f"{previous.lap_end}",
                 )
+
+
+def _check_taking_part(
+    endpoint: Endpoint, rows: Iterable[_OfOneDriver], taking_part: frozenset[int]
+) -> None:
+    """A driver with a lap or a result took part, so missing from the drivers is a gap in them."""
+    for row in rows:
+        if row.driver_number not in taking_part:
+            raise CleanDataError(
+                endpoint,
+                None,
+                f"driver {row.driver_number} has rows but is not in the session's drivers",
+            )
 
 
 def _driver_key(row: DriverSession | SessionResult | StartingGrid) -> int:
