@@ -1,0 +1,41 @@
+# 0026. One VPS runs the compose stack, deployed by commit SHA over SSH
+
+- Status: Accepted
+- Date: 2026-12-14
+
+## Context
+
+ADR 0003 asks for a deploy on every green merge, the same images locally and in production, and leaves the provider to its own ADR. The phase 7 spec sets about 10 USD a month for hosting, a server the author manages because she wants to learn how one is run, and no staging.
+
+Facts, measured or read on 2026-12-14:
+
+- **Memory.** Every season from 2023 to 2026 loaded locally: 349 MB in PostgreSQL, 643 MB of BSON in MongoDB. Ten replays at 60x from four seasons plus 25 simulations at once, with each service capped (PostgreSQL 512 MB, MongoDB 1 GB, Redis 256 MB, backend 768 MB, nginx 64 MB): peak 0.8 GB in total, no OOM kill, no restart, every replay streamed. Without caps the peak was 1.43 GB, most of it MongoDB's cache, which sizes itself from the memory it sees.
+- **Price.** Hetzner raised its cloud prices twice in 2026; the CX23 (2 vCPU, 4 GB, 40 GB disk, 20 TB traffic) is 5.49 EUR a month plus a primary IPv4 since 15 June 2026, in Germany and Finland only. Its US plans and 4 GB plans at DigitalOcean, Vultr and Linode cost about 20 to 24 USD ([trackvps.com](https://trackvps.com/hetzner-cloud-pricing), [tech-insider.org](https://tech-insider.org/hetzner-cloud-vs-digitalocean-vultr-linode-4gb-pricing-2026/)). Reports say the cheap tier is sometimes out of stock ([vincentschmalbach.com](https://www.vincentschmalbach.com/hetzner-cheap-cloud-unavailable-price-increases/)).
+- **Kernel.** mongod 8 refuses kernels 6.19 to 7.0.13 (SERVER-121912), which is why CI pins `ubuntu-22.04`.
+
+## Options
+
+1. **A managed platform** (a container PaaS). No server to run, but it hides what the author wants to learn, and four stateful services cost far more than 10 USD.
+2. **A VPS in the US** (Hetzner US, DigitalOcean, Vultr, Linode). Lower latency for visitors in the Americas, at two to four times the budget.
+3. **A Hetzner CX23 in Germany.** Inside the budget; about 120 to 180 ms from the Americas, which a replay, a simulation or a streamed answer does not show.
+
+## Decision
+
+Option 3, with these rules:
+
+- **Server.** One Hetzner CX23 in Falkenstein or Nuremberg, whichever has it in stock; if neither does, another EU provider with 4 GB under the same budget, recorded in this ADR as a dated note. Ubuntu 24.04 LTS on its GA kernel (6.8), kept off the HWE track so it never reaches the kernels mongod 8 refuses. A 1 GB swap file as a cushion, not as working memory.
+- **Memory.** `infra/compose.prod.yaml` gives every service a `mem_limit` (the caps above, plus the TLS edge, Alloy and the assistant's Redis of ADRs 0027, 0030 and 0029), so no service grows into the others' memory. If a cap is hit in production, the 8 GB plan replaces the host; this ADR gets the measurement as a dated note.
+- **Provisioning lives in the repository.** `infra/server/cloud-init.yaml` creates the deploy user, installs Docker Engine with the compose plugin, turns off root login and password SSH, enables unattended security upgrades and installs the systemd units. A new server is that file plus the deploy, then `make rebuild`.
+- **Network.** A Hetzner Cloud Firewall allows 22, 80 and 443 only. It sits outside the host on purpose: ports published by Docker bypass `ufw`. The production compose publishes no database port.
+- **Images.** CI builds the backend and frontend once per green commit on `main`, tags them with the commit SHA (never `latest`) and pushes them to GitHub Container Registry as public packages: the repository is public and the images hold no secret, so the host needs no registry credential.
+- **Deploy.** `.github/workflows/deploy.yml` runs after CI is green on `main`. Over SSH, with the host key pinned, it copies the compose files and `infra/deploy.sh` of that commit, writes `.env` from GitHub Secrets (mode 600), and runs the script: pull the SHA's images, run the migrations as a release step, start the new images, smoke test. The smoke test checks that `GET /api/health` reports the deployed SHA and `GET /api/health/ready` answers 200, through the public address.
+- **Rollback.** The host keeps the last good SHA in a file. When the smoke test fails, the script starts that SHA again, checks it, and exits non-zero naming both SHAs; the failed job is the alert (GitHub mails the author on a failed workflow). Migrations stay expand-then-contract, so the previous image still runs on the new schema. The first deploy has no previous SHA: a failed first smoke test stops the stack and fails the job.
+- **Secrets.** GitHub Secrets hold the application's secrets, the SSH key and the pinned host key. This replaces "secrets come from the host's secret store" in ADR 0003: the host is rebuilt from the repository, so a secret kept only on it would be lost with it.
+
+## Consequences
+
+- No step of a deploy runs from a laptop or by hand; a change to the server is a change to `cloud-init.yaml`, the compose files or `deploy.sh`.
+- `GET /api/health` gains the running image's SHA, passed as a build argument.
+- The deploy user is in the `docker` group, which is root on the host in practice. Accepted: it is the only user, reached by key only.
+- The host is one point of failure and has no backup; recovery is a rebuild from the sources (spec, Recovery).
+- Visitors far from Europe pay the round trip on every request; a second region is out of scope.

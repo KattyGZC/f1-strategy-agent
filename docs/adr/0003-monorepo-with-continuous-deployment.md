@@ -1,6 +1,6 @@
 # 0003. Monorepo with continuous deployment to production
 
-- Status: Accepted
+- Status: Accepted; secrets superseded by 0026
 - Date: 2026-10-26
 
 ## Context

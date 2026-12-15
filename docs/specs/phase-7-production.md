@@ -116,7 +116,7 @@ docs/specs/phase-7-production.md, docs/adr/  → this spec and the phase's decis
 
 ## Open questions
 
-For the design session, with the agent's proposal:
+Answered in the design session of 2026-12-14: ADRs 0026 to 0030 and the [plan](phase-7-plan.md). As they were asked, with the agent's proposal:
 
 1. **The TLS edge.** Caddy in front of nginx (certificates handled for us, one more process) or certbot beside the existing nginx (one process, a renewal job to own). Proposed: Caddy, which also makes the `real_ip` fix concrete: nginx trusts the Caddy container only.
 2. **Where the weekly job runs.** A systemd timer on the host running a one-shot compose service, or a scheduled GitHub Actions job over SSH. Proposed: the systemd timer, so the refresh does not depend on GitHub and its exit code and logs reach Alloy like any other.
