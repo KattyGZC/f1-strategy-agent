@@ -1,4 +1,18 @@
+# STACK=prod runs the production stack (infra/compose.prod.yaml) on this machine, with images
+# built here under the names of this commit; Caddy is then the edge.
+STACK ?= local
+ifeq ($(STACK),local)
 COMPOSE := docker compose --env-file .env -f infra/compose.yaml
+EDGE_URL := http://localhost:8080
+EDGE_CADDY :=
+else ifeq ($(STACK),prod)
+export IMAGE_SHA ?= $(shell git rev-parse HEAD)
+COMPOSE := docker compose --env-file .env -f infra/compose.yaml -f infra/compose.prod.yaml
+EDGE_URL := http://localhost
+EDGE_CADDY := http://caddy
+else
+$(error STACK is local or prod, not $(STACK))
+endif
 OPENAPI_TMP := .openapi-check
 # A lint suppression with nothing after its codes: each one must say why, after a dash.
 UNEXPLAINED_SUPPRESSION := (\# noqa(: [A-Z0-9, ]+)?|\# type: ignore(\[[^]]*\])?|oxlint-disable[a-z-]*( [a-z/-]+)?|@ts-(ignore|expect-error))[[:space:]]*$$
@@ -6,13 +20,13 @@ CLI := $(COMPOSE) run --build --rm backend python -m f1_strategy.adapters.cli
 MIGRATE := $(COMPOSE) run --build --rm backend python -m f1_strategy.adapters.migrate
 FIRST_SEASON := 2023
 
-.PHONY: install check fast-check backend-static backend-check frontend-static frontend-check mutation edge-check assistant-eval openapi openapi-check format up down logs migrate ingest ingest-telemetry ingest-rules embed transform calibrate refresh rebuild
+.PHONY: install check compose-check fast-check backend-static backend-check frontend-static frontend-check mutation edge-check assistant-eval openapi openapi-check format up down logs migrate ingest ingest-telemetry ingest-rules embed transform calibrate refresh rebuild
 
 install:
 	cd backend && uv sync --locked
 	cd frontend && npm ci
 
-check: backend-check frontend-check openapi-check
+check: backend-check frontend-check openapi-check compose-check
 
 fast-check: backend-static frontend-static
 
@@ -40,10 +54,17 @@ frontend-check: frontend-static
 mutation:
 	sh infra/mutation.sh "$(CURDIR)/backend"
 
+# The production stack's shape, read from its configuration: no stack runs.
+compose-check:
+	IMAGE_SHA=check docker compose --env-file .env.example -f infra/compose.yaml \
+		-f infra/compose.prod.yaml config --format json \
+		| docker run --rm -i ghcr.io/jqlang/jq:1.8.1 -r "$$(cat infra/compose-prod.jq)"
+
 edge-check:
-	sh infra/edge-check.sh http://localhost:8080 "$(COMPOSE) logs --no-log-prefix backend" \
+	sh infra/edge-check.sh $(EDGE_URL) "$(COMPOSE) logs --no-log-prefix backend" \
 		"$(COMPOSE) exec -T frontend nginx -T" \
-		"$(COMPOSE) exec -T backend printenv ASSISTANT_ANSWER_TIMEOUT_S" f1-strategy_default
+		"$(COMPOSE) exec -T backend printenv ASSISTANT_ANSWER_TIMEOUT_S" f1-strategy_default \
+		"$(EDGE_CADDY)"
 
 # Spends credits: run only when the author asks (phase 6 plan, T15). ONLY=... asks some questions.
 assistant-eval:
