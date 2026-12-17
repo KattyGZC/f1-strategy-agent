@@ -1,0 +1,6 @@
+# The public address: Caddy obtains and renews its certificate, redirects HTTP to HTTPS and hands
+# every request to nginx (ADR 0027). With no trusted_proxies it replaces any X-Forwarded-For a
+# client sends with the address it saw, the one nginx limits by.
+{$SITE_ADDRESS} {
+	reverse_proxy frontend:8080
+}
