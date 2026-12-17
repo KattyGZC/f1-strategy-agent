@@ -42,6 +42,18 @@ services:
       timeout: 3s
       retries: 10
 
+  assistant-redis:
+    image: redis:8
+    command: ["redis-server", "/usr/local/etc/redis/redis.conf"]
+    volumes:
+      - ./assistant-redis.conf:/usr/local/etc/redis/redis.conf:ro
+      - assistant-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   backend:
     build: ../backend
     environment:
@@ -76,6 +88,7 @@ services:
       EMBEDDING_BATCH_SIZE: ${EMBEDDING_BATCH_SIZE:?}
       POSTGRES_POOL_SIZE: ${POSTGRES_POOL_SIZE:?}
       REDIS_URI: redis://redis:6379/0
+      ASSISTANT_REDIS_URI: redis://assistant-redis:6379/0
       REDIS_MAX_CONNECTIONS: ${REDIS_MAX_CONNECTIONS:?}
       REDIS_TIMEOUT_S: ${REDIS_TIMEOUT_S:?}
       REPLAY_MAX_ACTIVE: ${REPLAY_MAX_ACTIVE:?}
@@ -116,6 +129,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      assistant-redis:
+        condition: service_healthy
     ports:
       - "8000:8000"
     healthcheck:
@@ -144,3 +159,4 @@ services:
 volumes:
   pgdata:
   mongodata:
+  assistant-redis-data:
