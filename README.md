@@ -107,11 +107,12 @@ Turn the assistant on, once a season is transformed and its rules embedded: set 
 
 ```sh
 make install    # backend and frontend dependencies
-make check      # lint, format, types, layer rules, tests with coverage, build, API contract
+make check      # lint, format, types, layer rules, tests with coverage, build, API contract, production compose file
 make fast-check # the static half of make check, in about a minute; Claude Code runs it before a commit
 make mutation   # mutation testing of the domain in a Linux container; fails if a mutant survives
 make assistant-eval # the 21 golden questions against the real model, through a running stack with the assistant on; about 1 USD a run, ONLY=<id> for one
-make edge-check # against a running stack: request ids, error shape, limits, headers, caching, fonts, the answers' stream and whose X-Forwarded-For is believed, at nginx
+make compose-check # the production compose file publishes only Caddy, and caps and restarts every service
+make edge-check # against a running stack (STACK=prod: the production stack, behind Caddy): request ids, error shape, limits, headers, caching, fonts, the answers' stream and whose X-Forwarded-For is believed, at nginx
 make format     # apply the formatters
 make openapi    # regenerate the frontend API client after changing an endpoint
 ```
