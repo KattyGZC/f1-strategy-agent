@@ -4,8 +4,9 @@ OPENAPI_TMP := .openapi-check
 UNEXPLAINED_SUPPRESSION := (\# noqa(: [A-Z0-9, ]+)?|\# type: ignore(\[[^]]*\])?|oxlint-disable[a-z-]*( [a-z/-]+)?|@ts-(ignore|expect-error))[[:space:]]*$$
 CLI := $(COMPOSE) run --build --rm backend python -m f1_strategy.adapters.cli
 MIGRATE := $(COMPOSE) run --build --rm backend python -m f1_strategy.adapters.migrate
+FIRST_SEASON := 2023
 
-.PHONY: install check fast-check backend-static backend-check frontend-static frontend-check mutation edge-check assistant-eval openapi openapi-check format up down logs migrate ingest ingest-telemetry ingest-rules embed transform calibrate
+.PHONY: install check fast-check backend-static backend-check frontend-static frontend-check mutation edge-check assistant-eval openapi openapi-check format up down logs migrate ingest ingest-telemetry ingest-rules embed transform calibrate refresh rebuild
 
 install:
 	cd backend && uv sync --locked
@@ -99,3 +100,10 @@ transform:
 calibrate:
 	$(if $(YEAR),,$(error YEAR is required, e.g. make calibrate YEAR=2024))
 	$(CLI) calibrate --year $(YEAR)
+
+refresh:
+	sh infra/refresh.sh "$(CLI)"
+
+# Every season OpenF1 holds; about 20 minutes of ingest per season at the free tier's rate.
+rebuild:
+	sh infra/refresh.sh "$(CLI)" $(FIRST_SEASON)
