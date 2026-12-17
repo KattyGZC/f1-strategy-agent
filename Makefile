@@ -43,7 +43,7 @@ mutation:
 edge-check:
 	sh infra/edge-check.sh http://localhost:8080 "$(COMPOSE) logs --no-log-prefix backend" \
 		"$(COMPOSE) exec -T frontend nginx -T" \
-		"$(COMPOSE) exec -T backend printenv ASSISTANT_ANSWER_TIMEOUT_S"
+		"$(COMPOSE) exec -T backend printenv ASSISTANT_ANSWER_TIMEOUT_S" f1-strategy_default
 
 # Spends credits: run only when the author asks (phase 6 plan, T15). ONLY=... asks some questions.
 assistant-eval:

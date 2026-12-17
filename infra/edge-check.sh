@@ -1,16 +1,19 @@
 #!/usr/bin/env sh
-# Checks the edge of a running stack against ADR 0016, ADR 0017, ADR 0019, ADR 0020 and ADR 0022:
-# request ids, error shape, limits, security headers, caching, fonts and the answers' stream,
-# through nginx. The bursts run last, since each leaves the address throttled for a moment; the
-# simulator's and the answers' run first, too small to reach the API's zone.
+# Checks the edge of a running stack against ADR 0016, ADR 0017, ADR 0019, ADR 0020, ADR 0022 and
+# ADR 0027: request ids, error shape, limits, security headers, caching, fonts, the answers' stream
+# and whose X-Forwarded-For nginx believes, through nginx. The bursts run last, since each leaves
+# the address throttled for a moment; the simulator's and the answers' run first, too small to
+# reach the API's zone.
 set -eu
 
 base="$1"
 logs="$2"
 nginx_config="$3"
 answer_timeout="$4"
+network="$5"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
+curl_image=curlimages/curl:8.17.0
 failures=0
 client_id="client-chosen-$$-$(date +%s)"
 
@@ -129,6 +132,47 @@ echo "$answers" | grep -q '^ *proxy_buffering off;$' || fail "answers: the strea
 awk -v read="$read_timeout_s" -v answer="$answer_timeout_s" \
   'BEGIN { exit !(read != "" && answer != "" && read + 0 > answer + 0) }' \
   || fail "answers: read timeout '$read_timeout_s' s is not above the answer's '$answer_timeout_s' s"
+
+# Sends one POST /api/answers per X-Forwarded-For value in $2..., in order, from a container on
+# the stack's network at the address $1 (any free one when empty); prints each status. The body
+# fails validation, so no answer is asked; the answers' zone (burst 2) limits the fourth request
+# of an address within ten seconds.
+answers_from() {
+  address="$1"
+  shift
+  separator=""
+  for forwarded_for in "$@"; do
+    printf '%burl = "http://frontend:8080/api/answers"\nsilent\noutput = "/dev/null"\n' "$separator"
+    printf 'write-out = "%%{http_code}\\n"\ndata = "{}"\n'
+    printf 'header = "Content-Type: application/json"\nheader = "X-Forwarded-For: %s"\n' \
+      "$forwarded_for"
+    separator="next\n"
+  done | docker run --rm -i --network "$network" ${address:+--ip "$address"} "$curl_image" \
+    --config - | tr -d '\r' | tr '\n' ' '
+}
+
+# Fresh documentation addresses (RFC 3849), so a rerun does not start throttled.
+visitor() {
+  echo "2001:db8::$(od -An -N4 -tx2 /dev/urandom | tr -s ' ' ':' | sed 's/^://')"
+}
+
+caddy_address="$(eval "$nginx_config" | sed -n 's/^set_real_ip_from \(.*\);$/\1/p')"
+echo "$caddy_address" | grep -qE '^[0-9]{1,3}(\.[0-9]{1,3}){3}$' \
+  || fail "real_ip: nginx believes '$caddy_address', expected one address"
+eval "$nginx_config" | grep -q '^real_ip_header X-Forwarded-For;$' \
+  || fail "real_ip: nginx does not read X-Forwarded-For"
+first="$(visitor)"
+second="$(visitor)"
+statuses="$(answers_from "$caddy_address" "$first" "$first" "$first" "$second" "$second" "$second" \
+  "$first")"
+echo "$statuses" | grep -qE '^([0-9]{3} ){6}' || fail "real_ip: Caddy's requests got '$statuses'"
+echo "$statuses" | cut -d' ' -f1-6 | grep -q 429 \
+  && fail "real_ip: two visitors behind Caddy share a limit: $statuses"
+[ "$(echo "$statuses" | cut -d' ' -f7)" = "429" ] \
+  || fail "real_ip: a visitor behind Caddy was not limited on its own: $statuses"
+statuses="$(answers_from "" "$(visitor)" "$(visitor)" "$(visitor)" "$(visitor)")"
+echo "$statuses" | grep -q 429 \
+  || fail "real_ip: X-Forwarded-For from an address that is not Caddy's was believed: $statuses"
 
 # Sends $3 requests to $2 at once, with the body $4 when there is one, and checks the first
 # that was rate limited; $1 names the burst.
