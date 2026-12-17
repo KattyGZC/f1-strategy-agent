@@ -49,7 +49,7 @@ Fase 6, el asistente:
 
 - **La pantalla del asistente**, la pestaña Assistant (`#/assistant`): las preguntas sugeridas, que se preguntan con un toque, y un cuadro de pregunta con el límite de largo de la API, con una línea que dice que la pregunta se envía a los proveedores del modelo y no se guarda en ningún lado. La respuesta muestra como pasos las herramientas que usa mientras corren, y después transmite su texto en párrafos, viñetas y negritas, leídos por un parser propio del frontend y nunca mostrados como HTML, así que un enlace o una etiqueta que escriba el modelo quedan como texto plano ([ADR 0022](docs/adr/0022-the-assistants-threat-model-and-budget.md)). Cada cita abre un panel con la fila que nombra, con los nombres de columna del modelo limpio, o con la simulación que nombra: las estrategias pedidas y la respuesta del simulador, como la muestra la pestaña Simulator. El texto que el modelo escribe antes de llamar una herramienta desaparece cuando la herramienta arranca, así que solo queda la respuesta. Una respuesta que termina antes muestra su mensaje y el id de la petición; una pregunta rechazada muestra por qué y ofrece una pregunta sugerida con un toque. Mientras el asistente está apagado, la pestaña lo dice; mientras está en pausa, además reproduce una respuesta grabada a su ritmo real. Las pestañas de replay y simulador funcionan en ambos casos.
 
-- **El Reglamento Deportivo de la FIA, guardado por edición** ([ADR 0024](docs/adr/0024-regulations-by-edition-embedded-in-pgvector.md)): un manifiesto versionado lista cada edición de 2024 a 2026 (la Sección B en 2026) con su issue, revisión, fecha del issue, URL en fia.com y SHA-256, y `make ingest-rules` guarda cada PDF en MongoDB tal como llega. `make embed` divide cada edición guardada en sus reglas numeradas y las embebe con `voyage-4` de Voyage AI en pgvector; una nueva corrida embebe solo los fragmentos que cambiaron. La herramienta `search_rules` del asistente busca en la edición vigente el día de la carrera consultada y cita cada artículo con un extracto y un enlace a su página del PDF de la FIA; también necesita una `VOYAGE_API_KEY`, y la acotan los settings `RULES_*`.
+- **El Reglamento Deportivo de la FIA, guardado por edición** ([ADR 0024](docs/adr/0024-regulations-by-edition-embedded-in-pgvector.md)): un manifiesto versionado lista cada edición de 2023 a 2026 (la Sección B en 2026) con su issue, revisión, fecha del issue, URL en fia.com y SHA-256, y `make ingest-rules` guarda cada PDF en MongoDB tal como llega. `make embed` divide cada edición guardada en sus reglas numeradas y las embebe con `voyage-4` de Voyage AI en pgvector; una nueva corrida embebe solo los fragmentos que cambiaron. La herramienta `search_rules` del asistente busca en la edición vigente el día de la carrera consultada y cita cada artículo con un extracto y un enlace a su página del PDF de la FIA; también necesita una `VOYAGE_API_KEY`, y la acotan los settings `RULES_*`.
 
 ## Ejecutarlo en local
 
@@ -60,7 +60,7 @@ cp .env.example .env
 make up
 ```
 
-Abre http://localhost:8080; la pantalla del replay lista las sesiones cargadas con `make transform` (más abajo), y la pestaña Simulator las carreras calibradas con `make calibrate`. `make down` detiene el stack. `make up` también lleva el esquema de PostgreSQL a la última migración; `make migrate` hace solo eso. Un `.env` copiado antes de la fase 2 necesita las líneas nuevas `POSTGRES_CONNECT_TIMEOUT_S` y `TRANSFORM_*` de `.env.example`, y uno copiado antes de la fase 3 las líneas `POSTGRES_POOL_SIZE`, `REDIS_*` y `REPLAY_*`, incluida `REPLAY_APPEND_BATCH`; uno copiado antes de la fase 5 necesita `LOG_LEVEL` y `READINESS_TIMEOUT_S`, y uno copiado antes de la fase 6 las líneas `ASSISTANT_*` y `FIA_*` y `ANTHROPIC_API_KEY`, y las líneas `VOYAGE_*`, `EMBEDDING_*` y `RULES_*`.
+Abre http://localhost:8080; la pantalla del replay lista las sesiones cargadas con `make transform` (más abajo), y la pestaña Simulator las carreras calibradas con `make calibrate`. `make down` detiene el stack. `make up` también lleva el esquema de PostgreSQL a la última migración; `make migrate` hace solo eso. Un `.env` copiado antes de la fase 2 necesita las líneas nuevas `POSTGRES_CONNECT_TIMEOUT_S` y `TRANSFORM_*` de `.env.example`, y uno copiado antes de la fase 3 las líneas `POSTGRES_POOL_SIZE`, `REDIS_*` y `REPLAY_*`, incluida `REPLAY_APPEND_BATCH`; uno copiado antes de la fase 5 necesita `LOG_LEVEL` y `READINESS_TIMEOUT_S`, y uno copiado antes de la fase 6 las líneas `ASSISTANT_*` y `FIA_*` y `ANTHROPIC_API_KEY`, y las líneas `VOYAGE_*`, `EMBEDDING_*` y `RULES_*`; uno copiado antes de la fase 7 necesita `TRANSFORM_WAITING_LIMIT_H`.
 
 Con el stack levantado, ingiere datos crudos:
 
@@ -68,7 +68,7 @@ Con el stack levantado, ingiere datos crudos:
 make ingest YEAR=2026              # sesiones de carrera y clasificación asentadas, unos 20 minutos por temporada completa
 make ingest-telemetry              # car_data y location del último Gran Premio asentado
 make ingest-telemetry SESSION=9472 # o de otra sesión (carrera de Baréin 2024); cualquiera reemplaza la telemetría guardada
-make ingest-rules YEAR=2024        # las ediciones del Reglamento Deportivo de la FIA de una temporada en el manifiesto, 2024 a 2026
+make ingest-rules YEAR=2024        # las ediciones del Reglamento Deportivo de la FIA de una temporada en el manifiesto, 2023 a 2026
 make embed YEAR=2024               # divide y embebe esas ediciones con Voyage AI, unos 2 minutos por temporada
 ```
 
@@ -82,7 +82,7 @@ Carga una temporada ingerida en el modelo limpio de PostgreSQL:
 make transform YEAR=2026 # cada sesión ingerida que cambió desde su última carga, en alrededor de un minuto por temporada
 ```
 
-Una sesión cuyos datos crudos aún están incompletos espera a la siguiente ejecución; una sesión con datos que el esquema no describe falla sola, con una línea que dice el documento y la fila, y la ejecución termina con código 1. Volver a lanzarlo carga solo lo que cambió (ADR 0008).
+Una sesión cuyos datos crudos aún están incompletos espera a la siguiente ejecución, y cuando lleva esperando más de `TRANSFORM_WAITING_LIMIT_H` la ejecución la nombra en stderr; una sesión con datos que el esquema no describe falla sola, con una línea que dice el documento y la fila, y la ejecución termina con código 1. Volver a lanzarlo carga solo lo que cambió (ADR 0008).
 
 Calibra el modelo de tiempo por vuelta de cada carrera de una temporada ya transformada:
 
@@ -91,6 +91,15 @@ make calibrate YEAR=2024 # cada carrera cuyas filas limpias o cuyo modelo cambia
 ```
 
 Una carrera cuyas vueltas limpias no alcanzan para determinar el modelo queda registrada como no calibrada, con su motivo; una cuyo control de carrera el modelo no describe falla sola, diciendo el mensaje, y la ejecución termina con código 1. Un transform que vuelve a cargar una carrera borra su calibración, y la siguiente ejecución la calcula de nuevo (ADR 0014). La calibración incluye también la pérdida en pit de la carrera; una calibración hecha antes de que existiera se calcula de nuevo en la siguiente ejecución (ADR 0015). `make migrate` borra las calibraciones hechas antes de contar las lecturas de lluvia, y la siguiente ejecución las calcula de nuevo (ADR 0017).
+
+O corre todos los pasos de una vez, como lo hace el job semanal (ADR 0028):
+
+```sh
+make refresh # la temporada en curso: ingest, transform, calibrate, ingest-rules, embed y luego la telemetría más reciente
+make rebuild # lo mismo para cada temporada desde 2023, unos 100 minutos en un stack vacío (6039 s el 2026-12-16)
+```
+
+Cada paso lee las temporadas al instante en que empezó la ejecución, y la ejecución se detiene en el primer paso que falla, con una línea `refresh:` que dice cuál y de qué temporada. La temporada en curso es la del último Gran Premio asentado, así que en enero todavía se refresca la temporada que terminó. Una segunda ejecución no descarga nada nuevo.
 
 Para encender el asistente, con una temporada ya transformada y su reglamento embebido: pon `ASSISTANT_ENABLED=true` y una `ANTHROPIC_API_KEY` en `.env`, y vuelve a correr `make up`. Pon también un límite de gasto en el workspace de Anthropic (25 USD al mes aquí, ADR 0022); la app mantiene su propio presupuesto diario y mensual por debajo.
 
