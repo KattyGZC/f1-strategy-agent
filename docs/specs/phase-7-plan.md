@@ -74,15 +74,15 @@ Verification: `make check`. Size S. Depends on nothing.
 
 #### T6. Caddy in front, `real_ip` in nginx
 
-- [ ] nginx trusts `X-Forwarded-For` from Caddy's fixed address only (ADR 0027); `make edge-check` gains the two `real_ip` cases.
-- [ ] `infra/caddy/Caddyfile` for the production overrides; locally nginx stays the edge.
+- [x] nginx trusts `X-Forwarded-For` from Caddy's fixed address only (ADR 0027); `make edge-check` gains the two `real_ip` cases. The fixed subnet lives in `infra/compose.yaml`, so both stacks share Caddy's address; the checks send from it, as Caddy would, and from any other address.
+- [x] `infra/caddy/Caddyfile` for the production overrides; locally nginx stays the edge.
 
-Verification: `make check`, `make edge-check` against the production compose file. Size S. Depends on nothing.
+Verification: `make check`, `make edge-check` against the local stack, a sabotage per case (trusting the whole subnet, no `real_ip`), and `caddy validate` of the Caddyfile. Size S. Depends on nothing.
 
 #### T7. The production compose file, tested in CI
 
-- [ ] `infra/compose.prod.yaml`: images by SHA, no published database or backend port, Caddy the only published service, a `mem_limit` per service (ADR 0026), `assistant-redis`, a fixed subnet with a fixed address for Caddy.
-- [ ] CI's `stack` job also starts it with local images and runs `make edge-check`.
+- [ ] `infra/compose.prod.yaml`: images by SHA, no published database or backend port, Caddy the only published service, a `mem_limit` per service (ADR 0026), `assistant-redis`, Caddy at the fixed address `infra/compose.yaml` reserves.
+- [ ] CI's `stack` job also starts it with local images and runs `make edge-check`. There Caddy holds its address, so the trusted case goes through Caddy itself instead of standing in for it.
 
 Verification: CI green; `docker compose ... config` shows no port but Caddy's. Size M. Depends on T5, T6.
 
