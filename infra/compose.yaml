@@ -156,6 +156,15 @@ services:
       backend:
         condition: service_healthy
 
+networks:
+  default:
+    ipam:
+      config:
+        # Containers take addresses from the lower half; the upper half holds fixed ones, such as
+        # Caddy's 10.89.0.250, the one proxy frontend/nginx.conf believes (ADR 0027).
+        - subnet: 10.89.0.0/24
+          ip_range: 10.89.0.0/25
+
 volumes:
   pgdata:
   mongodata:

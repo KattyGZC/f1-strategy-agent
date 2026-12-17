@@ -26,3 +26,4 @@ Option 2.
 - `make edge-check` gains the `real_ip` cases: two clients behind the trusted proxy are limited separately, and a forged header from an untrusted address is ignored. CI runs it against the production compose file.
 - The request id of ADR 0016 is unchanged: Caddy forwards it, nginx still sets one when absent.
 - A Let's Encrypt outage at renewal time leaves the current certificate valid for weeks; Caddy retries on its own.
+- **The network and the checks** (added 2026-12-17, phase 7 plan T6). The fixed subnet, `10.89.0.0/24`, is set in `infra/compose.yaml` rather than `compose.prod.yaml`, so the local stack and production share Caddy's address, `10.89.0.250`, above the range containers draw from (`10.89.0.0/25`). `frontend/nginx.conf` names it; `make edge-check` reads it from the running nginx and sends from it, as Caddy would, and from a drawn address. The Caddyfile (`infra/caddy/Caddyfile`) reads the public host from `SITE_ADDRESS`.
