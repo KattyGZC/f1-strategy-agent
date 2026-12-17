@@ -54,6 +54,7 @@ Entries are written with the `devlog` skill (`.claude/skills/devlog/`) at the en
 | 2026-12-14 | [05. Phase 7 T3: the regulations of 2023](2026-12-14-05-rules-2023.md) |
 | 2026-12-16 | [01. Phase 7 T4: make refresh and make rebuild](2026-12-16-01-refresh.md) |
 | 2026-12-16 | [02. Phase 7 checkpoint A and T5: the assistant's own Redis](2026-12-16-02-assistant-redis.md) |
+| 2026-12-17 | [01. Phase 7 T6: Caddy in front, real_ip in nginx](2026-12-17-01-caddy-real-ip.md) |
 
 ## Template
 
