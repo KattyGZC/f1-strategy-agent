@@ -8,6 +8,7 @@ from f1_strategy.application.ingestion import (
     IngestLatestGrandPrixTelemetry,
     IngestSeason,
     IngestSessionTelemetry,
+    SeasonInProgress,
     SessionNotFoundError,
     SessionNotSettledError,
 )
@@ -431,3 +432,57 @@ async def test_without_a_settled_grand_prix_nothing_is_ingested_or_deleted() -> 
 
     assert drivers_request(RACE_KEY).key not in source.fetched
     assert OLDER_TELEMETRY.key in store.responses
+
+
+ABU_DHABI_2023 = {
+    **session_row(
+        OLDER_RACE_KEY,
+        "Race",
+        date_start="2023-11-26T13:00:00+00:00",
+        date_end="2023-11-26T15:00:00+00:00",
+    ),
+    "year": 2023,
+}
+
+
+@pytest.mark.anyio
+async def test_the_season_in_progress_is_the_season_of_the_latest_settled_grand_prix() -> None:
+    source = latest_grand_prix_source(
+        [
+            ABU_DHABI_2023,
+            session_row(RACE_KEY, "Race"),
+        ]
+    )
+
+    season = await SeasonInProgress(source, FakeStore(), SETTLE)(SEASON_2024_SETTLED)
+
+    assert season == 2024
+    assert source.fetched == [GRAND_PRIX_INDEX.key]
+
+
+@pytest.mark.anyio
+async def test_the_season_in_progress_stays_on_the_last_season_until_a_race_settles() -> None:
+    race_evening = RACE_END + timedelta(hours=1)
+    index = grand_prix_request(settled_cutoff(race_evening, SETTLE))
+    source = FakeSource(
+        {
+            index.key: [
+                ABU_DHABI_2023,
+                session_row(RACE_KEY, "Race"),
+            ]
+        }
+    )
+
+    season = await SeasonInProgress(source, FakeStore(), SETTLE)(race_evening)
+
+    assert season == 2023
+
+
+@pytest.mark.anyio
+async def test_without_a_settled_grand_prix_there_is_no_season_in_progress() -> None:
+    race_evening = RACE_END + timedelta(hours=1)
+    index = grand_prix_request(settled_cutoff(race_evening, SETTLE))
+    source = FakeSource({index.key: [session_row(RACE_KEY, "Race")]})
+
+    with pytest.raises(SessionNotFoundError, match="no Grand Prix settled before"):
+        await SeasonInProgress(source, FakeStore(), SETTLE)(race_evening)

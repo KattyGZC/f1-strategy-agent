@@ -55,6 +55,7 @@ from f1_strategy.application.ingestion import (
     IngestSessionTelemetry,
     RawSource,
     RawStore,
+    SeasonInProgress,
     SessionNotFoundError,
     SessionNotSettledError,
 )
@@ -81,6 +82,10 @@ class MissingSecretError(LookupError):
     pass
 
 
+class AsOfInTheFutureError(ValueError):
+    pass
+
+
 SECOND_S = 1.0
 DEFAULT_SESSION_TYPES = (SessionType.RACE, SessionType.QUALIFYING)
 EXPECTED_FAILURES = (
@@ -96,6 +101,7 @@ EXPECTED_FAILURES = (
     NoEditionsError,
     EditionHashMismatchError,
     MissingSecretError,
+    AsOfInTheFutureError,
     VoyageError,
     EditionNotIngestedError,
     EmbeddingShapeError,
@@ -141,25 +147,42 @@ def _parser() -> argparse.ArgumentParser:
         description="Ingest raw OpenF1 data, load it into the clean model and calibrate the races",
     )
     commands = parser.add_subparsers(required=True)
+    _ingestion_commands(commands)
+    _rules_commands(commands)
+    return parser
+
+
+def _ingestion_commands(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
     season = commands.add_parser("season", help="ingest every settled session of a season")
     _season_arguments(season)
+    _as_of_argument(season)
     season.set_defaults(command=_ingest, ingest=_ingest_season, failure="ingestion")
     telemetry = commands.add_parser(
         "telemetry",
         help="car_data and location of one session; other sessions' telemetry is deleted",
     )
     telemetry.add_argument("--session-key", type=int, help="default: the latest settled Grand Prix")
+    _as_of_argument(telemetry)
     telemetry.set_defaults(command=_ingest, ingest=_ingest_telemetry, failure="ingestion")
+    in_progress = commands.add_parser(
+        "season-in-progress", help="print the season of the latest settled Grand Prix"
+    )
+    _as_of_argument(in_progress)
+    in_progress.set_defaults(command=_season_in_progress, failure="season lookup")
     transform = commands.add_parser(
         "transform", help="load the ingested sessions of a season into the clean model"
     )
     _season_arguments(transform)
+    _as_of_argument(transform)
     transform.set_defaults(command=_transform, failure="transform")
     calibrate = commands.add_parser(
         "calibrate", help="calibrate the lap-time model of each race of a transformed season"
     )
     calibrate.add_argument("--year", type=int, required=True)
     calibrate.set_defaults(command=_calibrate, failure="calibration")
+
+
+def _rules_commands(commands: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
     rules = commands.add_parser(
         "rules", help="download the editions of a season's regulations listed in the manifest"
     )
@@ -176,7 +199,6 @@ def _parser() -> argparse.ArgumentParser:
         "--manifest", type=Path, default=RULES_MANIFEST, help="default: the committed manifest"
     )
     embed.set_defaults(command=_embed, failure="embedding")
-    return parser
 
 
 def _season_arguments(parser: argparse.ArgumentParser) -> None:
@@ -191,12 +213,41 @@ def _season_arguments(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def _as_of_argument(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--as-of",
+        type=_utc_instant,
+        help="the instant the run reads the season at, ISO 8601 with its offset; default: now. "
+        "The steps of one refresh share it, so each sees the same settled sessions",
+    )
+
+
+def _utc_instant(text: str) -> datetime:
+    instant = datetime.fromisoformat(text)
+    if instant.tzinfo is None:
+        raise argparse.ArgumentTypeError(f"{text} has no UTC offset")
+    return instant.astimezone(UTC)
+
+
+def _run_instant(args: argparse.Namespace, clock: Clock) -> datetime:
+    """The run's now: --as-of when given, never later than the clock, since a session that
+    has not settled would be read as if it had."""
+    now = clock()
+    as_of: datetime | None = args.as_of
+    if as_of is None:
+        return now
+    if as_of > now:
+        raise AsOfInTheFutureError(f"--as-of {as_of.isoformat()} is later than {now.isoformat()}")
+    return as_of
+
+
 async def _ingest(
     args: argparse.Namespace,
     settings: Settings,
     transport: HttpTransport | None,
     clock: Clock,
 ) -> int:
+    now = _run_instant(args, clock)
     async with (
         _mongo(settings) as mongo,
         http_client(settings.openf1_timeout_s, transport, str(settings.openf1_base_url)) as http,
@@ -205,8 +256,29 @@ async def _ingest(
         store = MongoRawStore(mongo, settings.mongo_database)
         await store.ensure_indexes()
         ingest: Ingest = args.ingest
-        report = await ingest(args, source, store, settings, clock())
+        report = await ingest(args, source, store, settings, now)
     print(_summary(report))
+    return 0
+
+
+async def _season_in_progress(
+    args: argparse.Namespace,
+    settings: Settings,
+    transport: HttpTransport | None,
+    clock: Clock,
+) -> int:
+    now = _run_instant(args, clock)
+    async with (
+        _mongo(settings) as mongo,
+        http_client(settings.openf1_timeout_s, transport, str(settings.openf1_base_url)) as http,
+    ):
+        store = MongoRawStore(mongo, settings.mongo_database)
+        await store.ensure_indexes()
+        lookup = SeasonInProgress(
+            _source(http, settings, clock), store, timedelta(hours=settings.session_settle_h)
+        )
+        season = await lookup(now)
+    print(season)
     return 0
 
 
@@ -216,6 +288,7 @@ async def _transform(
     _transport: HttpTransport | None,
     clock: Clock,
 ) -> int:
+    now = _run_instant(args, clock)
     pool = connection_pool(
         settings.postgres_uri.get_secret_value(),
         # One connection per worker, and one for the run table writes outside a claim.
@@ -230,10 +303,16 @@ async def _transform(
                 settings.transform_max_concurrency,
                 RetryPolicy(settings.transform_max_attempts, settings.transform_backoff_base_s),
                 timedelta(hours=settings.session_settle_h),
+                timedelta(hours=settings.transform_waiting_limit_h),
             ),
         )
         session_types = args.session_types or DEFAULT_SESSION_TYPES
-        report = await transform(args.year, frozenset(session_types), clock())
+        report = await transform(args.year, frozenset(session_types), now)
+    _print_transform_report(report, settings.transform_waiting_limit_h)
+    return 1 if report.failures else 0
+
+
+def _print_transform_report(report: TransformReport, waiting_limit_h: int) -> None:
     print(_transform_summary(report))
     for session in report.outcomes:
         for dropped in session.dropped:
@@ -242,9 +321,15 @@ async def _transform(
                 f"row{'s' if dropped.rows > 1 else ''} of {dropped.endpoint} for driver "
                 f"{dropped.driver_number}, who is not in the session's drivers"
             )
+    for session_key, waiting_since in report.overdue:
+        print(
+            f"session {session_key} has waited for its raw data since "
+            f"{waiting_since.isoformat()}, longer than the limit of "
+            f"{waiting_limit_h} hours",
+            file=sys.stderr,
+        )
     for failure in report.failures:
         print(f"session {failure.session_key} failed: {failure.error}", file=sys.stderr)
-    return 1 if report.failures else 0
 
 
 async def _calibrate(

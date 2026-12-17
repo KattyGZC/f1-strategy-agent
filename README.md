@@ -60,7 +60,7 @@ cp .env.example .env
 make up
 ```
 
-Open http://localhost:8080; the replay screen lists the sessions loaded with `make transform` (below), and the Simulator tab the races calibrated with `make calibrate`. `make down` stops the stack. `make up` also brings the PostgreSQL schema to the latest migration; `make migrate` does only that. A `.env` copied before phase 2 needs the new `POSTGRES_CONNECT_TIMEOUT_S` and `TRANSFORM_*` lines from `.env.example`, and one copied before phase 3 the `POSTGRES_POOL_SIZE`, `REDIS_*` and `REPLAY_*` lines, `REPLAY_APPEND_BATCH` included; one copied before phase 5 needs `LOG_LEVEL` and `READINESS_TIMEOUT_S`, and one copied before phase 6 the `ASSISTANT_*` and `FIA_*` lines and `ANTHROPIC_API_KEY`, and the `VOYAGE_*`, `EMBEDDING_*` and `RULES_*` lines.
+Open http://localhost:8080; the replay screen lists the sessions loaded with `make transform` (below), and the Simulator tab the races calibrated with `make calibrate`. `make down` stops the stack. `make up` also brings the PostgreSQL schema to the latest migration; `make migrate` does only that. A `.env` copied before phase 2 needs the new `POSTGRES_CONNECT_TIMEOUT_S` and `TRANSFORM_*` lines from `.env.example`, and one copied before phase 3 the `POSTGRES_POOL_SIZE`, `REDIS_*` and `REPLAY_*` lines, `REPLAY_APPEND_BATCH` included; one copied before phase 5 needs `LOG_LEVEL` and `READINESS_TIMEOUT_S`, and one copied before phase 6 the `ASSISTANT_*` and `FIA_*` lines and `ANTHROPIC_API_KEY`, and the `VOYAGE_*`, `EMBEDDING_*` and `RULES_*` lines; one copied before phase 7 needs `TRANSFORM_WAITING_LIMIT_H`.
 
 Ingest raw data while the stack is up:
 
@@ -82,7 +82,7 @@ Load an ingested season into the clean PostgreSQL model:
 make transform YEAR=2026 # every ingested session that changed since its last load, in about a minute per season
 ```
 
-A session whose raw data is still incomplete waits for the next run; a session whose data the schema does not describe fails alone, with one line naming the document and the row, and the run exits with code 1. Running it again loads only what changed (ADR 0008).
+A session whose raw data is still incomplete waits for the next run, and once it has waited longer than `TRANSFORM_WAITING_LIMIT_H` the run names it on stderr; a session whose data the schema does not describe fails alone, with one line naming the document and the row, and the run exits with code 1. Running it again loads only what changed (ADR 0008).
 
 Calibrate the lap-time model of every race of a transformed season:
 
@@ -91,6 +91,15 @@ make calibrate YEAR=2024 # each race whose clean rows or model changed, in a few
 ```
 
 A race whose clean laps cannot determine the model is recorded as not calibrated, with its reason; one whose race control the model does not describe fails alone, naming the message, and the run exits with code 1. A transform that reloads a race drops its calibration, and the next run computes it again (ADR 0014). The calibration holds the race's pit loss too; a calibration made before it existed is computed again on the next run (ADR 0015). `make migrate` removes the calibrations made before rain readings were counted, and the next run computes them again (ADR 0017).
+
+Or run every step at once, the way the weekly job does (ADR 0028):
+
+```sh
+make refresh # the season in progress: ingest, transform, calibrate, ingest-rules, embed, then the latest telemetry
+make rebuild # the same for every season from 2023, about 100 minutes on an empty stack (6039 s on 2026-12-16)
+```
+
+Each step reads the seasons as of the instant the run started, and the run stops at the first step that fails, with a `refresh:` line naming it and its season. The season in progress is the season of the latest settled Grand Prix, so January still refreshes the season that ended. A second run fetches nothing new.
 
 Turn the assistant on, once a season is transformed and its rules embedded: set `ASSISTANT_ENABLED=true` and an `ANTHROPIC_API_KEY` in `.env`, and run `make up` again. Set a spend limit on the Anthropic workspace as well (25 USD a month here, ADR 0022); the app keeps its own daily and monthly budget below it.
 

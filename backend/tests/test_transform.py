@@ -47,6 +47,7 @@ QUALIFYING_KEY = int(QUALIFYING)
 NOW = datetime(2025, 2, 1, tzinfo=UTC)
 FETCHED_AT = datetime(2024, 3, 3, tzinfo=UTC)
 SETTLE = timedelta(hours=6)
+WAITING_LIMIT = timedelta(days=8)
 CUTOFF = season_cutoff(2024, NOW, SETTLE)
 INDEX = season_sessions_request(2024, CUTOFF)
 CALENDAR = meetings_request(2024, CUTOFF)
@@ -109,6 +110,7 @@ class FakeClean:
     held_elsewhere: set[int] = field(default_factory=set)
     commit_failures: dict[int, list[Exception]] = field(default_factory=dict)
     failures: dict[int, tuple[ErrorKind, str]] = field(default_factory=dict)
+    waiting_since: dict[int, datetime] = field(default_factory=dict)
     replaced: list[int] = field(default_factory=list)
     claims: int = 0
     in_flight: int = 0
@@ -144,10 +146,14 @@ class FakeClean:
         finally:
             self.in_flight -= 1
 
-    async def record_waiting(self, session_key: int, version: Version, now: datetime) -> None:
+    async def record_waiting(self, session_key: int, version: Version, now: datetime) -> datetime:
+        state = self.states.get(session_key)
+        if state is None or state.status != RunStatus.WAITING_RAW:
+            self.waiting_since[session_key] = now
         self.states[session_key] = RunState(
             RunStatus.WAITING_RAW, version, None, self._loaded(session_key)
         )
+        return self.waiting_since[session_key]
 
     async def record_failure(
         self, session_key: int, version: Version, kind: ErrorKind, message: str, now: datetime
@@ -187,7 +193,9 @@ def sweep(
     max_attempts: int = 3,
     sleeps: Sleeps | None = None,
 ) -> TransformSeason:
-    policy = TransformPolicy(max_concurrency, RetryPolicy(max_attempts, BACKOFF_BASE_S), SETTLE)
+    policy = TransformPolicy(
+        max_concurrency, RetryPolicy(max_attempts, BACKOFF_BASE_S), SETTLE, WAITING_LIMIT
+    )
     return TransformSeason(raw, clean, policy, sleep=sleeps or Sleeps())
 
 
@@ -279,6 +287,36 @@ async def test_a_session_missing_raw_data_waits_and_the_others_load() -> None:
     assert outcomes(report) == {QUALIFYING_KEY: Outcome.LOADED, RACE_KEY: Outcome.WAITING_RAW}
     assert clean.states[RACE_KEY].status == RunStatus.WAITING_RAW
     assert RACE_KEY not in clean.loads
+    assert report.overdue == ()
+
+
+@pytest.mark.anyio
+async def test_a_session_waiting_up_to_the_limit_is_not_overdue() -> None:
+    raw, clean = FakeRaw(), FakeClean()
+    del raw.documents[request(Endpoint.WEATHER, RACE_KEY).key]
+    await run(raw, clean, types=frozenset({SessionType.RACE}))
+
+    report = await sweep(raw, clean)(2024, frozenset({SessionType.RACE}), NOW + WAITING_LIMIT)
+
+    assert report.outcomes == (SessionOutcome(RACE_KEY, Outcome.WAITING_RAW, waiting_since=NOW),)
+    assert report.overdue == ()
+
+
+@pytest.mark.anyio
+async def test_a_session_waiting_past_the_limit_is_overdue_since_it_started_waiting() -> None:
+    raw, clean = FakeRaw(), FakeClean()
+    del raw.documents[request(Endpoint.WEATHER, RACE_KEY).key]
+    await run(raw, clean)
+    later = NOW + WAITING_LIMIT + timedelta(hours=1)
+
+    report = await sweep(raw, clean)(2024, RACE_AND_QUALIFYING, later)
+
+    assert outcomes(report) == {
+        QUALIFYING_KEY: Outcome.UNCHANGED,
+        RACE_KEY: Outcome.WAITING_OVERDUE,
+    }
+    assert report.overdue == ((RACE_KEY, NOW),)
+    assert clean.states[RACE_KEY].status == RunStatus.WAITING_RAW
 
 
 @pytest.mark.anyio
@@ -524,4 +562,10 @@ async def test_an_identical_row_twice_in_the_index_is_one_session() -> None:
 
 def test_the_policy_needs_at_least_one_worker() -> None:
     with pytest.raises(ValueError, match="max_concurrency must be at least 1"):
-        TransformPolicy(0, RetryPolicy(1, 1.0), SETTLE)
+        TransformPolicy(0, RetryPolicy(1, 1.0), SETTLE, WAITING_LIMIT)
+
+
+@pytest.mark.parametrize("limit", [timedelta(0), timedelta(hours=-1)])
+def test_the_policy_needs_a_positive_waiting_limit(limit: timedelta) -> None:
+    with pytest.raises(ValueError, match="waiting_limit must be positive"):
+        TransformPolicy(1, RetryPolicy(1, 1.0), SETTLE, limit)

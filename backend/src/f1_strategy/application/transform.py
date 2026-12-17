@@ -60,6 +60,7 @@ class Outcome(StrEnum):
     LOADED = "loaded"
     UNCHANGED = "unchanged"
     WAITING_RAW = "waiting_raw"
+    WAITING_OVERDUE = "waiting_overdue"
     STILL_FAILING = "still_failing"
     FAILED = "failed"
     BUSY = "busy"
@@ -109,7 +110,9 @@ class CleanStore(Protocol):
         """Hold the session for the block, or yield None when another worker holds it."""
         ...
 
-    async def record_waiting(self, session_key: int, version: Version, now: datetime) -> None: ...
+    async def record_waiting(self, session_key: int, version: Version, now: datetime) -> datetime:
+        """Mark the session as waiting for raw data; return when it started waiting."""
+        ...
 
     async def record_failure(
         self, session_key: int, version: Version, kind: ErrorKind, message: str, now: datetime
@@ -130,6 +133,7 @@ class SessionOutcome:
     outcome: Outcome
     error: str | None = None
     dropped: tuple[DroppedRows, ...] = ()
+    waiting_since: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -143,6 +147,15 @@ class TransformReport:
     def failures(self) -> tuple[SessionOutcome, ...]:
         failing = (Outcome.FAILED, Outcome.STILL_FAILING)
         return tuple(session for session in self.outcomes if session.outcome in failing)
+
+    @property
+    def overdue(self) -> tuple[tuple[int, datetime], ...]:
+        """Each session waiting for raw data past the limit, with when it started waiting."""
+        return tuple(
+            (session.session_key, session.waiting_since)
+            for session in self.outcomes
+            if session.outcome == Outcome.WAITING_OVERDUE and session.waiting_since is not None
+        )
 
 
 @dataclass(frozen=True)
@@ -158,10 +171,13 @@ class TransformPolicy:
     max_concurrency: int
     retry: RetryPolicy
     settle_time: timedelta
+    waiting_limit: timedelta
 
     def __post_init__(self) -> None:
         if self.max_concurrency < 1:
             raise ValueError(f"max_concurrency must be at least 1, got {self.max_concurrency}")
+        if self.waiting_limit <= timedelta(0):
+            raise ValueError(f"waiting_limit must be positive, got {self.waiting_limit}")
 
 
 class TransformSeason:
@@ -177,6 +193,7 @@ class TransformSeason:
         self._max_concurrency = policy.max_concurrency
         self._retry = policy.retry
         self._settle_time = policy.settle_time
+        self._waiting_limit = policy.waiting_limit
         self._sleep = sleep
 
     async def __call__(
@@ -230,8 +247,10 @@ class TransformSeason:
             message = f"{season.meetings_request.key}: meeting {meeting_key!r} is not in it"
             return await self._failed(key, version, ErrorKind.PERMANENT, message, now)
         if len(stamps) < len(requests):
-            await self._clean.record_waiting(key, version, now)
-            return SessionOutcome(key, Outcome.WAITING_RAW)
+            since = await self._clean.record_waiting(key, version, now)
+            overdue = now - since > self._waiting_limit
+            outcome = Outcome.WAITING_OVERDUE if overdue else Outcome.WAITING_RAW
+            return SessionOutcome(key, outcome, waiting_since=since)
         if state is not None and state.loaded == version:
             return SessionOutcome(key, Outcome.UNCHANGED)
         if (

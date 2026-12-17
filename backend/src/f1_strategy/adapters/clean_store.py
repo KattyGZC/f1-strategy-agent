@@ -456,11 +456,11 @@ class PostgresCleanStore:
             # constraint violations are not, and fail the session for good.
             raise TransientError(f"{type(error).__name__}: {error}") from error
 
-    async def record_waiting(self, session_key: int, version: Version, now: datetime) -> None:
+    async def record_waiting(self, session_key: int, version: Version, now: datetime) -> datetime:
         """Mark the session as waiting for raw data. updated_at keeps the moment it started
-        waiting, so an alert can tell how long it has waited."""
+        waiting, which is returned, so the sweep can tell how long it has waited."""
         async with self._pool.connection() as connection:
-            await connection.execute(
+            cursor = await connection.execute(
                 """
                 INSERT INTO transform_run AS run
                     (session_key, status, input_fingerprint, transform_version, attempts,
@@ -474,6 +474,7 @@ class PostgresCleanStore:
                     error_message = NULL,
                     updated_at = CASE WHEN run.status = 'waiting_raw'
                         THEN run.updated_at ELSE EXCLUDED.updated_at END
+                RETURNING updated_at
                 """,
                 {
                     "session_key": session_key,
@@ -482,6 +483,9 @@ class PostgresCleanStore:
                     "now": now,
                 },
             )
+            [(since,)] = await cursor.fetchall()
+        waiting_since: datetime = since
+        return waiting_since
 
     async def record_failure(
         self, session_key: int, version: Version, kind: ErrorKind, message: str, now: datetime

@@ -56,8 +56,8 @@ Verification: `make ingest-rules YEAR=2023` and `make embed YEAR=2023` exit 0, o
 
 #### T4. `make rebuild` and `make refresh`
 
-- [ ] `infra/refresh.sh`: the sweeps in order for one season, stopping at the first failure and logging the step and the sessions (ADR 0028); `make refresh` runs it for the season in progress, `make rebuild` for every season from 2023 with `ingest-rules` and `embed`.
-- [ ] Which season the refresh sweeps across New Year, and the limit for a session left waiting, fixed here.
+- [x] `infra/refresh.sh`: the sweeps in order for one season, stopping at the first failure and logging the step and the sessions (ADR 0028); `make refresh` runs it for the season in progress, `make rebuild` for every season from 2023 with `ingest-rules` and `embed`. Every step reads the season as of one instant (`--as-of`), since a transform in a later hour than its ingest did not find the season's index; the weekly refresh runs `ingest-rules` and `embed` too.
+- [x] Which season the refresh sweeps across New Year, and the limit for a session left waiting, fixed here. The season of the latest settled Grand Prix; 192 hours (`TRANSFORM_WAITING_LIMIT_H`). Both in a dated note in ADR 0028.
 
 Verification: on a clean local stack, `make rebuild` exits 0 and is timed; a second run fetches nothing new. Size S. Depends on T1 to T3.
 
