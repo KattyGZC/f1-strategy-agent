@@ -81,10 +81,10 @@ Verification: `make check`, `make edge-check` against the local stack, a sabotag
 
 #### T7. The production compose file, tested in CI
 
-- [ ] `infra/compose.prod.yaml`: images by SHA, no published database or backend port, Caddy the only published service, a `mem_limit` per service (ADR 0026), `assistant-redis`, Caddy at the fixed address `infra/compose.yaml` reserves.
-- [ ] CI's `stack` job also starts it with local images and runs `make edge-check`. There Caddy holds its address, so the trusted case goes through Caddy itself instead of standing in for it.
+- [x] `infra/compose.prod.yaml`: images by SHA, no published database or backend port, Caddy the only published service, a `mem_limit` per service (ADR 0026), `assistant-redis`, Caddy at the fixed address `infra/compose.yaml` reserves. Every service restarts unless stopped. `make compose-check` reads the file's configuration and names any service that breaks these rules; `make check` runs it.
+- [x] CI's `stack` job also starts it with local images (`make up STACK=prod`) and runs `make edge-check STACK=prod`. There Caddy holds its address, so the trusted case goes through Caddy itself instead of standing in for it.
 
-Verification: CI green; `docker compose ... config` shows no port but Caddy's. Size M. Depends on T5, T6.
+Verification: CI green; `make compose-check` (`docker compose ... config`) shows no port but Caddy's; a sabotage per check. Size M. Depends on T5, T6.
 
 **Checkpoint B.** The production compose file runs in CI with Caddy, the persistent ledger and the `real_ip` checks. Review with the author.
 

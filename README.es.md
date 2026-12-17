@@ -107,11 +107,12 @@ Para encender el asistente, con una temporada ya transformada y su reglamento em
 
 ```sh
 make install    # dependencias del backend y del frontend
-make check      # lint, formato, tipos, reglas de capas, tests con cobertura, build, contrato de la API
+make check      # lint, formato, tipos, reglas de capas, tests con cobertura, build, contrato de la API, compose de producción
 make fast-check # la mitad estática de make check, en un minuto; Claude Code la corre antes de un commit
 make mutation   # pruebas de mutación del dominio en un contenedor Linux; falla si sobrevive un mutante
 make assistant-eval # las 21 preguntas golden contra el modelo real, a través de un stack en marcha con el asistente encendido; cerca de 1 USD por corrida, ONLY=<id> para una sola
-make edge-check # contra un stack en marcha: ids de petición, forma de los errores, límites, cabeceras, caché, fuentes, el stream de las respuestas y de quién se cree X-Forwarded-For, en nginx
+make compose-check # el compose de producción solo publica Caddy, y limita y reinicia cada servicio
+make edge-check # contra un stack en marcha (STACK=prod: el stack de producción, detrás de Caddy): ids de petición, forma de los errores, límites, cabeceras, caché, fuentes, el stream de las respuestas y de quién se cree X-Forwarded-For, en nginx
 make format     # aplica los formateadores
 make openapi    # regenera el cliente de la API del frontend tras cambiar un endpoint
 ```

@@ -1,0 +1,65 @@
+# The production stack: infra/compose.yaml with these overrides (ADR 0026, ADR 0027). Caddy is the
+# only service that publishes a port, every service has a memory cap, and the backend and the
+# frontend run the images of one commit. Their build is kept, so CI builds the same names locally;
+# the server starts them with --no-build.
+
+x-production: &production
+  restart: unless-stopped
+
+services:
+  postgres:
+    <<: *production
+    ports: !reset []
+    mem_limit: 512m
+
+  mongo:
+    <<: *production
+    ports: !reset []
+    # mongod sizes its cache from the memory it sees, so the cap is what bounds it.
+    mem_limit: 1g
+
+  redis:
+    <<: *production
+    mem_limit: 256m
+
+  assistant-redis:
+    <<: *production
+    mem_limit: 64m
+
+  backend:
+    <<: *production
+    image: ghcr.io/kattygzc/f1-strategy-backend:${IMAGE_SHA:?}
+    ports: !reset []
+    mem_limit: 768m
+
+  frontend:
+    <<: *production
+    image: ghcr.io/kattygzc/f1-strategy-frontend:${IMAGE_SHA:?}
+    ports: !reset []
+    mem_limit: 64m
+
+  caddy:
+    <<: *production
+    image: caddy:2.10-alpine
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # The certificates, so a redeploy does not ask Let's Encrypt again.
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      default:
+        # The one address frontend/nginx.conf believes.
+        ipv4_address: 10.89.0.250
+    mem_limit: 128m
+    depends_on:
+      frontend:
+        condition: service_healthy
+
+volumes:
+  caddy-data:
+  caddy-config:

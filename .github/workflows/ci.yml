@@ -124,5 +124,12 @@ jobs:
       - run: curl --fail --silent http://localhost:8080/api/health
       - run: curl --fail --silent http://localhost:8080/api/health/ready
       - run: make edge-check
+      - run: make down
+      # The production stack, with images built here under this commit's names; Caddy is the edge.
+      - run: make compose-check
+      - run: make up STACK=prod
+      - run: curl --fail --silent http://localhost/api/health
+      - run: curl --fail --silent http://localhost/api/health/ready
+      - run: make edge-check STACK=prod
       - if: always()
-        run: make down
+        run: make down STACK=prod

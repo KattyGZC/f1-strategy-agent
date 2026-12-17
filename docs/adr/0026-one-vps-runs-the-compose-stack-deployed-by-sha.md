@@ -39,3 +39,4 @@ Option 3, with these rules:
 - The deploy user is in the `docker` group, which is root on the host in practice. Accepted: it is the only user, reached by key only.
 - The host is one point of failure and has no backup; recovery is a rebuild from the sources (spec, Recovery).
 - Visitors far from Europe pay the round trip on every request; a second region is out of scope.
+- **The production compose file** (added 2026-12-17, phase 7 plan T7). `infra/compose.prod.yaml` overrides `infra/compose.yaml`. It keeps the backend's and the frontend's `build`, so CI builds the production names locally, and the server starts them with `--no-build`. Caps not measured above: the assistant's Redis 64 MB, which holds a few keys, and Caddy 128 MB. Every service has `restart: unless-stopped`, so a reboot brings the stack back. `make compose-check` checks the ports, caps and restart policy from the configuration; `make <target> STACK=prod` runs any target against this stack.
