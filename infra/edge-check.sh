@@ -11,6 +11,8 @@ logs="$2"
 nginx_config="$3"
 answer_timeout="$4"
 network="$5"
+# Caddy's address on the stack's network in the production stack, empty in the local one.
+caddy="${6:-}"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 curl_image=curlimages/curl:8.17.0
@@ -133,16 +135,17 @@ awk -v read="$read_timeout_s" -v answer="$answer_timeout_s" \
   'BEGIN { exit !(read != "" && answer != "" && read + 0 > answer + 0) }' \
   || fail "answers: read timeout '$read_timeout_s' s is not above the answer's '$answer_timeout_s' s"
 
-# Sends one POST /api/answers per X-Forwarded-For value in $2..., in order, from a container on
+# Sends one POST $2/api/answers per X-Forwarded-For value in $3..., in order, from a container on
 # the stack's network at the address $1 (any free one when empty); prints each status. The body
 # fails validation, so no answer is asked; the answers' zone (burst 2) limits the fourth request
 # of an address within ten seconds.
 answers_from() {
   address="$1"
-  shift
+  target="$2"
+  shift 2
   separator=""
   for forwarded_for in "$@"; do
-    printf '%burl = "http://frontend:8080/api/answers"\nsilent\noutput = "/dev/null"\n' "$separator"
+    printf '%burl = "%s/api/answers"\nsilent\noutput = "/dev/null"\n' "$separator" "$target"
     printf 'write-out = "%%{http_code}\\n"\ndata = "{}"\n'
     printf 'header = "Content-Type: application/json"\nheader = "X-Forwarded-For: %s"\n' \
       "$forwarded_for"
@@ -161,16 +164,33 @@ echo "$caddy_address" | grep -qE '^[0-9]{1,3}(\.[0-9]{1,3}){3}$' \
   || fail "real_ip: nginx believes '$caddy_address', expected one address"
 eval "$nginx_config" | grep -q '^real_ip_header X-Forwarded-For;$' \
   || fail "real_ip: nginx does not read X-Forwarded-For"
-first="$(visitor)"
-second="$(visitor)"
-statuses="$(answers_from "$caddy_address" "$first" "$first" "$first" "$second" "$second" "$second" \
-  "$first")"
-echo "$statuses" | grep -qE '^([0-9]{3} ){6}' || fail "real_ip: Caddy's requests got '$statuses'"
-echo "$statuses" | cut -d' ' -f1-6 | grep -q 429 \
-  && fail "real_ip: two visitors behind Caddy share a limit: $statuses"
-[ "$(echo "$statuses" | cut -d' ' -f7)" = "429" ] \
-  || fail "real_ip: a visitor behind Caddy was not limited on its own: $statuses"
-statuses="$(answers_from "" "$(visitor)" "$(visitor)" "$(visitor)" "$(visitor)")"
+
+# Statuses $1 are three requests of one visitor, three of another, then the first one's fourth:
+# only that one is limited.
+expect_visitors_apart() {
+  echo "$1" | grep -qE '^([0-9]{3} ){6}' || fail "real_ip: the visitors' requests got '$1'"
+  echo "$1" | cut -d' ' -f1-6 | grep -q 429 \
+    && fail "real_ip: two visitors behind Caddy share a limit: $1"
+  [ "$(echo "$1" | cut -d' ' -f7)" = "429" ] \
+    || fail "real_ip: a visitor behind Caddy was not limited on its own: $1"
+}
+
+if [ -z "$caddy" ]; then
+  # No Caddy here, so a container stands in for it at its address.
+  first="$(visitor)"
+  second="$(visitor)"
+  expect_visitors_apart "$(answers_from "$caddy_address" http://frontend:8080 \
+    "$first" "$first" "$first" "$second" "$second" "$second" "$first")"
+else
+  # Two visitors at fixed addresses above the drawn range, each forging a fresh X-Forwarded-For
+  # that Caddy must replace.
+  first="10.89.0.$(($(od -An -N1 -tu1 /dev/urandom) % 61 + 128))"
+  second="10.89.0.$(($(od -An -N1 -tu1 /dev/urandom) % 61 + 189))"
+  expect_visitors_apart "$(answers_from "$first" "$caddy" "$(visitor)" "$(visitor)" "$(visitor)")\
+$(answers_from "$second" "$caddy" "$(visitor)" "$(visitor)" "$(visitor)")\
+$(answers_from "$first" "$caddy" "$(visitor)")"
+fi
+statuses="$(answers_from "" http://frontend:8080 "$(visitor)" "$(visitor)" "$(visitor)" "$(visitor)")"
 echo "$statuses" | grep -q 429 \
   || fail "real_ip: X-Forwarded-For from an address that is not Caddy's was believed: $statuses"
 
