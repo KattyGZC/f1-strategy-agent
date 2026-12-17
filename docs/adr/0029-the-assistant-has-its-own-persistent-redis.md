@@ -26,3 +26,4 @@ Option 2.
 - At most one second of spend can be lost in a crash. Accepted: the provider's spend limit is the hard cap behind our budget.
 - Losing the server loses the month's spend (spec, Backups); the assistant then starts the month from zero, under the provider's limit.
 - A test restarts `assistant-redis` and reads the day's and the month's spend back.
+- **The configuration file and readiness** (added 2026-12-16, phase 7 plan T5). The flags live in `infra/assistant-redis.conf`, which compose mounts and the restart test (`tests/test_budget_store.py`) starts its container with, so the test checks the stack's own setting. `GET /api/health/ready` probes this Redis as `assistant_redis` next to `postgres` and `redis`, whether or not the assistant is enabled, since the stack always runs it; it uses the replays' `REDIS_MAX_CONNECTIONS` and `REDIS_TIMEOUT_S`.

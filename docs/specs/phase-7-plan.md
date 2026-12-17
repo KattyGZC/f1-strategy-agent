@@ -61,14 +61,14 @@ Verification: `make ingest-rules YEAR=2023` and `make embed YEAR=2023` exit 0, o
 
 Verification: on a clean local stack, `make rebuild` exits 0 and is timed; a second run fetches nothing new. Size S. Depends on T1 to T3.
 
-**Checkpoint A.** Every season from 2023 loads, transforms and calibrates with no failure on a clean stack. Review with the author.
+**Checkpoint A.** Every season from 2023 loads, transforms and calibrates with no failure on a clean stack. Review with the author. Reviewed 2026-12-16: `make rebuild` exit 0 on a clean stack, 234 sessions and 0 failed, 91 races calibrated and 2 `not_calibrated` for a named reason (#59); #57 closed.
 
 ### Slice B: the stack ready to be public
 
 #### T5. The assistant's own Redis
 
-- [ ] `assistant-redis` with append-only persistence and a volume; `ASSISTANT_REDIS_URI` in settings and `.env.example`; the budget ledger, the pause flag and the places move to it (ADR 0029).
-- [ ] A test restarts it and reads the day's and the month's spend back.
+- [x] `assistant-redis` with append-only persistence and a volume; `ASSISTANT_REDIS_URI` in settings; the budget ledger, the pause flag and the places move to it (ADR 0029). The address is set in `infra/compose.yaml` like `REDIS_URI`, so `.env.example` does not carry it.
+- [x] A test restarts it and reads the day's and the month's spend back.
 
 Verification: `make check`. Size S. Depends on nothing.
 

@@ -1,9 +1,12 @@
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
 from datetime import UTC, datetime
+from pathlib import Path
 
+import anyio
 import pytest
 from redis.asyncio import Redis
+from testcontainers.community.redis import PingWaitStrategy, RedisContainer
 
 from f1_strategy.adapters.budget_store import (
     PAUSED_KEY,
@@ -16,6 +19,10 @@ from f1_strategy.domain.budget import BudgetPeriod
 from tests.redis_clock import until_server_passes
 
 pytestmark = pytest.mark.anyio
+
+# The stack's own configuration of the assistant's Redis (ADR 0029).
+ASSISTANT_REDIS_CONFIG = Path(__file__).resolve().parents[2] / "infra" / "assistant-redis.conf"
+CONFIG_IN_CONTAINER = "/usr/local/etc/redis/redis.conf"
 
 # In the future, so that a period's end is still ahead of the Redis server's clock.
 NOW = datetime(2031, 12, 8, 15, 30, tzinfo=UTC)
@@ -205,3 +212,38 @@ async def test_the_providers_limit_pauses_until_the_end_of_the_utc_month(redis: 
     assert await redis.pexpiretime(PAUSED_KEY) == (
         datetime(2032, 1, 1, tzinfo=UTC).timestamp() * 1000
     )
+
+
+@pytest.fixture
+def assistant_redis() -> Iterator[RedisContainer]:
+    container = RedisContainer("redis:8").with_volume_mapping(
+        ASSISTANT_REDIS_CONFIG, CONFIG_IN_CONTAINER
+    )
+    with container.with_command(["redis-server", CONFIG_IN_CONTAINER]) as started:
+        yield started
+
+
+def address(container: RedisContainer) -> str:
+    return f"redis://127.0.0.1:{container.get_exposed_port(container.port)}/0"
+
+
+def restart(container: RedisContainer) -> None:
+    container.get_wrapped_container().restart()
+    PingWaitStrategy().wait_until_ready(container)
+
+
+async def test_the_spend_survives_a_restart_of_the_assistant_redis(
+    assistant_redis: RedisContainer,
+) -> None:
+    before = Redis.from_url(address(assistant_redis))
+    budget = ledger(before)
+    admitted = await budget.admit("answer-1", RESERVE, NOW)
+    assert isinstance(admitted, Admitted)
+    await budget.settle(admitted, -500_000)
+    await before.aclose()
+
+    await anyio.to_thread.run_sync(restart, assistant_redis)
+
+    after = Redis.from_url(address(assistant_redis))
+    assert [await spent(after, DAY_KEY), await spent(after, MONTH_KEY)] == [250_000, 250_000]
+    await after.aclose()

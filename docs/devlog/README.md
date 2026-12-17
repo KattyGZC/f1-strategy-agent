@@ -53,6 +53,7 @@ Entries are written with the `devlog` skill (`.claude/skills/devlog/`) at the en
 | 2026-12-14 | [04. Phase 7 T2: what the rows of 2023 to 2026 mean](2026-12-14-04-transform-real-rows.md) |
 | 2026-12-14 | [05. Phase 7 T3: the regulations of 2023](2026-12-14-05-rules-2023.md) |
 | 2026-12-16 | [01. Phase 7 T4: make refresh and make rebuild](2026-12-16-01-refresh.md) |
+| 2026-12-16 | [02. Phase 7 checkpoint A and T5: the assistant's own Redis](2026-12-16-02-assistant-redis.md) |
 
 ## Template
 

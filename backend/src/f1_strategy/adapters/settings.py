@@ -70,6 +70,7 @@ class ApiSettings(PostgresSettings, VoyageSettings):
     redis_uri: SecretStr
     redis_max_connections: int = Field(gt=0)
     redis_timeout_s: float = Field(gt=0)
+    assistant_redis_uri: SecretStr
     replay_max_active: int = Field(gt=0)
     replay_idle_ttl_s: int = Field(gt=0)
     replay_tick_s: float = Field(gt=0)

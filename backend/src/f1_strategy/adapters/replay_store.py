@@ -182,7 +182,7 @@ def redis_client(uri: str, max_connections: int, timeout_s: float) -> Redis:
 
 
 class RedisPing:
-    """The readiness probe of the replay store (ADR 0016)."""
+    """The readiness probe of a Redis: the replays' or the assistant's (ADR 0016)."""
 
     def __init__(self, redis: Redis) -> None:
         self._redis = redis

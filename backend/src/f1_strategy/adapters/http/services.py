@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import Depends, Request
+from pydantic import SecretStr
 
 from f1_strategy.adapters.assistant_tools import (
     DeclineQuestion,
@@ -154,11 +155,8 @@ async def api_services(settings: ApiSettings) -> AsyncIterator[ApiServices]:
         max_size=settings.postgres_pool_size,
         connect_timeout_s=settings.postgres_connect_timeout_s,
     )
-    redis = redis_client(
-        settings.redis_uri.get_secret_value(),
-        settings.redis_max_connections,
-        settings.redis_timeout_s,
-    )
+    redis = _redis(settings, settings.redis_uri)
+    assistant_redis = _redis(settings, settings.assistant_redis_uri)
     clock = SystemClock()
     policy = ReplayPolicy(
         tick_s=settings.replay_tick_s,
@@ -173,7 +171,7 @@ async def api_services(settings: ApiSettings) -> AsyncIterator[ApiServices]:
         ProduceReplay(rows, store, policy, clock, owner=process_owner()), store
     )
     try:
-        async with pool, assistant_service(settings, pool, redis, clock) as assistant:
+        async with pool, assistant_service(settings, pool, assistant_redis, clock) as assistant:
             try:
                 yield ApiServices(
                     start=StartReplay(rows, store, producers, clock, new_replay_id),
@@ -190,6 +188,7 @@ async def api_services(settings: ApiSettings) -> AsyncIterator[ApiServices]:
                         {
                             Dependency.POSTGRES: PostgresPing(pool),
                             Dependency.REDIS: RedisPing(redis),
+                            Dependency.ASSISTANT_REDIS: RedisPing(assistant_redis),
                         },
                         settings.readiness_timeout_s,
                     ),
@@ -198,6 +197,7 @@ async def api_services(settings: ApiSettings) -> AsyncIterator[ApiServices]:
                 await producers.aclose()
     finally:
         await redis.aclose()
+        await assistant_redis.aclose()
 
 
 @asynccontextmanager
@@ -255,6 +255,12 @@ async def assistant_service(
             )
     finally:
         await model.aclose()
+
+
+def _redis(settings: ApiSettings, uri: SecretStr) -> RedisClient:
+    return redis_client(
+        uri.get_secret_value(), settings.redis_max_connections, settings.redis_timeout_s
+    )
 
 
 def _budget_ledger(settings: ApiSettings, redis: RedisClient) -> RedisBudgetLedger:
