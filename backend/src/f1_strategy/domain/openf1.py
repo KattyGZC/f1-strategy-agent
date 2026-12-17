@@ -158,6 +158,7 @@ class Session:
     date_start: datetime
     date_end: datetime
     is_cancelled: bool
+    season: int
 
     def settles_at(self, settle_time: timedelta) -> datetime:
         return self.date_end + settle_time
@@ -289,6 +290,7 @@ def _parse_session(row: JsonObject) -> Session:
         date_start=_utc_field(row, "date_start"),
         date_end=_utc_field(row, "date_end"),
         is_cancelled=_bool_field(row, "is_cancelled"),
+        season=_int_field(row, "year"),
     )
 
 

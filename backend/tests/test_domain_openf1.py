@@ -38,6 +38,7 @@ def race(duration_min: int = 120) -> Session:
         date_start=RACE_START,
         date_end=RACE_START + timedelta(minutes=duration_min),
         is_cancelled=False,
+        season=2024,
     )
 
 
@@ -140,6 +141,7 @@ def grand_prix(
         date_start=date_end - timedelta(hours=2),
         date_end=date_end,
         is_cancelled=is_cancelled,
+        season=date_end.year,
     )
 
 
@@ -155,7 +157,10 @@ def test_the_latest_race_is_the_one_that_ended_last() -> None:
 
 
 def test_the_latest_race_skips_a_cancelled_race() -> None:
-    races = [grand_prix(11388, OCTOBER_11), grand_prix(11396, OCTOBER_25, is_cancelled=True)]
+    races = [
+        grand_prix(11388, OCTOBER_11),
+        grand_prix(11396, OCTOBER_25, is_cancelled=True),
+    ]
 
     assert latest_race(races, CUTOFF) == grand_prix(11388, OCTOBER_11)
 
@@ -221,7 +226,9 @@ def test_race_plan_has_intervals_and_overtakes_but_no_starting_grid() -> None:
 
 
 def test_qualifying_plan_has_starting_grid_but_no_race_only_endpoints() -> None:
-    qualifying = Session(9468, SessionType.QUALIFYING, RACE_START, RACE_END, is_cancelled=False)
+    qualifying = Session(
+        9468, SessionType.QUALIFYING, RACE_START, RACE_END, is_cancelled=False, season=2024
+    )
 
     endpoints = {request.endpoint for request in session_requests(qualifying)}
 
@@ -231,7 +238,7 @@ def test_qualifying_plan_has_starting_grid_but_no_race_only_endpoints() -> None:
 
 @pytest.mark.parametrize("session_type", list(SessionType))
 def test_no_session_plan_asks_for_telemetry(session_type: SessionType) -> None:
-    session = Session(1, session_type, RACE_START, RACE_END, is_cancelled=False)
+    session = Session(1, session_type, RACE_START, RACE_END, is_cancelled=False, season=2024)
 
     endpoints = {request.endpoint for request in session_requests(session)}
 
@@ -280,7 +287,7 @@ def test_parse_sessions_maps_raw_values_to_typed_sessions() -> None:
     sessions = parse_sessions([session_row(RACE_KEY, "Race", is_cancelled=True)])
 
     assert sessions == [
-        Session(RACE_KEY, SessionType.RACE, RACE_START, RACE_END, is_cancelled=True)
+        Session(RACE_KEY, SessionType.RACE, RACE_START, RACE_END, is_cancelled=True, season=2024)
     ]
 
 
@@ -298,6 +305,7 @@ def test_parse_sessions_of_an_empty_payload_is_empty() -> None:
         ({**session_row(1, "Race"), "is_cancelled": 0}, "is_cancelled must be a boolean"),
         (session_row(1, "Race", date_start="2024-03-02T15:00:00"), "date_start has no timezone"),
         (session_row(1, "Race", date_end="tomorrow"), "date_end is not an ISO timestamp"),
+        ({**session_row(1, "Race"), "year": "2024"}, "year must be an integer"),
     ],
 )
 def test_parse_sessions_rejects_a_malformed_row(row: JsonObject, message: str) -> None:

@@ -179,12 +179,31 @@ class IngestSessionTelemetry(_TelemetryIngestion):
 class IngestLatestGrandPrixTelemetry(_TelemetryIngestion):
     async def __call__(self, now: datetime) -> IngestionReport:
         ingestor = self._ingestor()
-        cutoff = settled_cutoff(now, self._settle_time)
-        races = parse_sessions(await ingestor.rows(grand_prix_request(cutoff)))
-        session = latest_race(races, cutoff)
-        if session is None:
-            raise SessionNotFoundError(f"no Grand Prix settled before {cutoff.isoformat()}")
+        session = await _latest_grand_prix(ingestor, settled_cutoff(now, self._settle_time))
         return await self._ingest(ingestor, session)
+
+
+class SeasonInProgress:
+    """The season of the latest settled Grand Prix: the one the weekly refresh sweeps. It turns
+    over with the first race of a year, so January still refreshes the season that just ended."""
+
+    def __init__(self, source: RawSource, store: RawStore, settle_time: timedelta) -> None:
+        self._source = source
+        self._store = store
+        self._settle_time = settle_time
+
+    async def __call__(self, now: datetime) -> int:
+        ingestor = _Ingestor(self._source, self._store, max_concurrency=1)
+        session = await _latest_grand_prix(ingestor, settled_cutoff(now, self._settle_time))
+        return session.season
+
+
+async def _latest_grand_prix(ingestor: _Ingestor, cutoff: datetime) -> Session:
+    races = parse_sessions(await ingestor.rows(grand_prix_request(cutoff)))
+    session = latest_race(races, cutoff)
+    if session is None:
+        raise SessionNotFoundError(f"no Grand Prix settled before {cutoff.isoformat()}")
+    return session
 
 
 def _single_session(session_key: int, rows: list[JsonObject]) -> Session:

@@ -45,6 +45,7 @@ SETTINGS = {
     "TRANSFORM_MAX_CONCURRENCY": "2",
     "TRANSFORM_MAX_ATTEMPTS": "2",
     "TRANSFORM_BACKOFF_BASE_S": "0.01",
+    "TRANSFORM_WAITING_LIMIT_H": "192",
     "VOYAGE_API_KEY": "",
     "VOYAGE_BASE_URL": "https://voyage.test/v1",
     "VOYAGE_REQUESTS_PER_MINUTE": "1000",
@@ -203,7 +204,8 @@ def test_an_unknown_session_type_is_rejected_by_the_parser() -> None:
     assert exit_info.value.code == 2
 
 
-CUTOFF_2024 = season_cutoff(2024, SEASON_2024_SETTLED, timedelta(hours=6))
+SETTLE = timedelta(hours=6)
+CUTOFF_2024 = season_cutoff(2024, SEASON_2024_SETTLED, SETTLE)
 FETCHED_AT = datetime(2024, 3, 3, tzinfo=UTC)
 
 
@@ -255,10 +257,10 @@ def test_transform_loads_the_ingested_season_then_finds_nothing_to_do(
 
     assert exit_codes == [0, 0]
     assert capsys.readouterr().out.splitlines() == [
-        "transformed 2 sessions: 2 loaded, 0 unchanged, 0 waiting_raw, 0 still_failing, "
-        "0 failed, 0 busy",
-        "transformed 2 sessions: 0 loaded, 2 unchanged, 0 waiting_raw, 0 still_failing, "
-        "0 failed, 0 busy",
+        "transformed 2 sessions: 2 loaded, 0 unchanged, 0 waiting_raw, 0 waiting_overdue, "
+        "0 still_failing, 0 failed, 0 busy",
+        "transformed 2 sessions: 0 loaded, 2 unchanged, 0 waiting_raw, 0 waiting_overdue, "
+        "0 still_failing, 0 failed, 0 busy",
     ]
 
 
@@ -271,8 +273,8 @@ def test_transform_names_the_rows_it_dropped_of_drivers_who_did_not_take_part(
 
     assert exit_code == 0
     assert capsys.readouterr().out.splitlines() == [
-        "transformed 1 sessions: 1 loaded, 0 unchanged, 0 waiting_raw, 0 still_failing, "
-        "0 failed, 0 busy",
+        "transformed 1 sessions: 1 loaded, 0 unchanged, 0 waiting_raw, 0 waiting_overdue, "
+        "0 still_failing, 0 failed, 0 busy",
         "session 9472 dropped 1 row of pit for driver 236, who is not in the session's drivers",
     ]
 
@@ -287,12 +289,137 @@ def test_transform_exits_1_naming_each_failed_session(
     output = capsys.readouterr()
     assert exit_code == 1
     assert output.out == (
-        "transformed 1 sessions: 0 loaded, 0 unchanged, 0 waiting_raw, 0 still_failing, "
-        "1 failed, 0 busy\n"
+        "transformed 1 sessions: 0 loaded, 0 unchanged, 0 waiting_raw, 0 waiting_overdue, "
+        "0 still_failing, 1 failed, 0 busy\n"
     )
     assert output.err == (
         "session 9472 failed: laps?session_key=9472: laps row 0: "
         "lap_number must be an integer, got '1'\n"
+    )
+
+
+def delete_document(mongo_uri: str, database: str, request: RawRequest) -> None:
+    with MongoClient[dict[str, object]](mongo_uri) as client:
+        client[database][COLLECTION].delete_one({"_id": request.key})
+
+
+def move_season_index(mongo_uri: str, database: str, cutoff: datetime) -> None:
+    """Store the season index and calendar as an ingest that ran in the season reads them."""
+    moves = (
+        (season_sessions_request(2024, CUTOFF_2024), season_sessions_request(2024, cutoff)),
+        (meetings_request(2024, CUTOFF_2024), meetings_request(2024, cutoff)),
+    )
+    with MongoClient[dict[str, object]](mongo_uri) as client:
+        collection = client[database][COLLECTION]
+        for old, new in moves:
+            document = collection.find_one_and_delete({"_id": old.key})
+            assert document is not None
+            collection.insert_one({**document, "_id": new.key})
+
+
+def test_transform_names_each_session_waiting_for_raw_data_past_the_limit(
+    mongo_uri: str, clean_database: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    store_raw(mongo_uri, clean_database)
+    delete_document(
+        mongo_uri, clean_database, RawRequest.of(Endpoint.WEATHER, {Param.SESSION_KEY: int(RACE)})
+    )
+    race = ["transform", "--year", "2024", "--session-type", "Race"]
+
+    exit_codes = [run(race), run(race, clock=SEASON_2024_SETTLED + timedelta(hours=193))]
+
+    output = capsys.readouterr()
+    assert exit_codes == [0, 0]
+    assert output.out.splitlines() == [
+        "transformed 1 sessions: 0 loaded, 0 unchanged, 1 waiting_raw, 0 waiting_overdue, "
+        "0 still_failing, 0 failed, 0 busy",
+        "transformed 1 sessions: 0 loaded, 0 unchanged, 0 waiting_raw, 1 waiting_overdue, "
+        "0 still_failing, 0 failed, 0 busy",
+    ]
+    assert output.err == (
+        "session 9472 has waited for its raw data since 2025-02-01T00:00:00+00:00, "
+        "longer than the limit of 192 hours\n"
+    )
+
+
+IN_SEASON = datetime(2024, 3, 3, 12, 30, tzinfo=UTC)
+NEXT_HOUR = IN_SEASON + timedelta(hours=1)
+
+
+def test_a_transform_in_a_later_hour_reads_the_season_its_ingest_read_as_of_the_same_instant(
+    mongo_uri: str, clean_database: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    store_raw(mongo_uri, clean_database)
+    move_season_index(mongo_uri, clean_database, season_cutoff(2024, IN_SEASON, SETTLE))
+
+    exit_codes = [
+        run(["transform", "--year", "2024"], clock=NEXT_HOUR),
+        run(["transform", "--year", "2024", "--as-of", IN_SEASON.isoformat()], clock=NEXT_HOUR),
+    ]
+
+    output = capsys.readouterr()
+    assert exit_codes == [1, 0]
+    assert output.err.startswith("transform failed: sessions?date_end<2024-03-03T07%3A00")
+    assert output.out == (
+        "transformed 2 sessions: 2 loaded, 0 unchanged, 0 waiting_raw, 0 waiting_overdue, "
+        "0 still_failing, 0 failed, 0 busy\n"
+    )
+
+
+@pytest.mark.usefixtures("database")
+def test_an_as_of_later_than_the_clock_exits_1_before_any_request(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    exit_code = run(["season", "--year", "2024", "--as-of", NEXT_HOUR.isoformat()], clock=IN_SEASON)
+
+    assert exit_code == 1
+    assert capsys.readouterr().err == (
+        "ingestion failed: --as-of 2024-03-03T13:30:00+00:00 is later than "
+        "2024-03-03T12:30:00+00:00\n"
+    )
+
+
+@pytest.mark.usefixtures("database")
+def test_an_as_of_without_an_offset_is_rejected_by_the_parser() -> None:
+    with pytest.raises(SystemExit) as exit_info:
+        run(["season", "--year", "2024", "--as-of", "2024-03-03T12:30:00"])
+
+    assert exit_info.value.code == 2
+
+
+def test_an_as_of_in_another_offset_reads_as_the_same_utc_instant(
+    mongo_uri: str, database: str
+) -> None:
+    exit_code = run(
+        ["season", "--year", "2024", "--session-type", "Race", "--as-of", "2024-03-03T07:30-05:00"],
+        clock=NEXT_HOUR,
+    )
+
+    assert exit_code == 0
+    assert "sessions?date_end<2024-03-03T06%3A00%3A00%2B00%3A00&year=2024" in stored_keys(
+        mongo_uri, database
+    )
+
+
+@pytest.mark.usefixtures("database")
+def test_season_in_progress_prints_the_season_of_the_latest_settled_grand_prix(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    exit_code = run(["season-in-progress", "--as-of", SEASON_2024_SETTLED.isoformat()])
+
+    assert exit_code == 0
+    assert capsys.readouterr().out == "2024\n"
+
+
+@pytest.mark.usefixtures("database")
+def test_season_in_progress_before_any_grand_prix_settled_exits_1(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    exit_code = run(["season-in-progress"], clock=RACE_END)
+
+    assert exit_code == 1
+    assert capsys.readouterr().err == (
+        "season lookup failed: no Grand Prix settled before 2024-03-02T11:00:00+00:00\n"
     )
 
 

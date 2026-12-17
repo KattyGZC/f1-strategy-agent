@@ -248,12 +248,13 @@ async def test_runs_reads_the_state_of_each_known_session(store: PostgresCleanSt
 async def test_waiting_keeps_the_moment_it_started(
     store: PostgresCleanStore, postgres_uri: str
 ) -> None:
-    await store.record_waiting(RACE_KEY, VERSION, NOW)
+    first = await store.record_waiting(RACE_KEY, VERSION, NOW)
 
-    await store.record_waiting(RACE_KEY, Version("input-2", "1"), NOW + timedelta(hours=1))
+    second = await store.record_waiting(RACE_KEY, Version("input-2", "1"), NOW + timedelta(hours=1))
 
     run = run_row(postgres_uri, RACE_KEY)
     assert (run["input_fingerprint"], run["updated_at"]) == ("input-2", NOW)
+    assert (first, second) == (NOW, NOW)
 
 
 @pytest.mark.anyio

@@ -57,6 +57,7 @@ class Settings(PostgresSettings, VoyageSettings):
     transform_max_concurrency: int = Field(gt=0)
     transform_max_attempts: int = Field(gt=0)
     transform_backoff_base_s: float = Field(gt=0)
+    transform_waiting_limit_h: int = Field(gt=0)
     voyage_max_attempts: int = Field(gt=0)
     voyage_timeout_s: float = Field(gt=0)
     embedding_batch_size: int = Field(gt=0, le=MAX_TEXTS_PER_REQUEST)
