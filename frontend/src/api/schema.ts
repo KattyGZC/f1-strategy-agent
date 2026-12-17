@@ -75,7 +75,7 @@ export interface paths {
         };
         /**
          * Read Readiness
-         * @description Readiness: PostgreSQL and Redis answer within the configured timeout.
+         * @description Readiness: PostgreSQL and both Redis instances answer within the configured timeout.
          */
         get: operations["read_readiness_api_health_ready_get"];
         put?: never;
@@ -454,7 +454,7 @@ export interface components {
          * Dependency
          * @enum {string}
          */
-        Dependency: "postgres" | "redis";
+        Dependency: "postgres" | "redis" | "assistant_redis";
         /** @enum {string} */
         DependencyState: "ok" | "failed";
         /** DiscardEventBody */

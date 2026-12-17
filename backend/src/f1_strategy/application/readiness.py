@@ -10,6 +10,7 @@ from typing import Protocol
 class Dependency(StrEnum):
     POSTGRES = "postgres"
     REDIS = "redis"
+    ASSISTANT_REDIS = "assistant_redis"
 
 
 class DependencyUnavailableError(Exception):

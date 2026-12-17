@@ -10,6 +10,7 @@ API_VALUES: dict[str, object] = {
     "postgres_connect_timeout_s": 5,
     "postgres_pool_size": 2,
     "redis_uri": "redis://localhost:6379/0",
+    "assistant_redis_uri": "redis://localhost:6380/0",
     "redis_max_connections": 8,
     "redis_timeout_s": 5,
     "replay_max_active": 2,

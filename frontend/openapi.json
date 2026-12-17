@@ -337,7 +337,8 @@
       "Dependency": {
         "enum": [
           "postgres",
-          "redis"
+          "redis",
+          "assistant_redis"
         ],
         "title": "Dependency",
         "type": "string"
@@ -2513,7 +2514,7 @@
     },
     "/api/health/ready": {
       "get": {
-        "description": "Readiness: PostgreSQL and Redis answer within the configured timeout.",
+        "description": "Readiness: PostgreSQL and both Redis instances answer within the configured timeout.",
         "operationId": "read_readiness_api_health_ready_get",
         "responses": {
           "200": {

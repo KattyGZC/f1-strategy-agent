@@ -42,7 +42,7 @@ async def read_health() -> HealthResponse:
     responses={status.HTTP_503_SERVICE_UNAVAILABLE: {"model": NotReadyResponse}},
 )
 async def read_readiness(request: Request, services: Services) -> ReadyResponse | JSONResponse:
-    """Readiness: PostgreSQL and Redis answer within the configured timeout."""
+    """Readiness: PostgreSQL and both Redis instances answer within the configured timeout."""
     readiness = await services.readiness()
     dependencies = _states(readiness)
     if readiness.ready:

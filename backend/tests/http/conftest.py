@@ -13,7 +13,7 @@ from f1_strategy.adapters.http.app import create_app
 from f1_strategy.adapters.http.services import ApiServices, api_services
 from f1_strategy.adapters.migrate import upgrade
 from f1_strategy.adapters.settings import ApiSettings
-from tests.http.api import SHORT_RACE, calibrate, flush, load
+from tests.http.api import SHORT_RACE, assistant_database, calibrate, flush, load
 from tests.postgres import CONNECT_TIMEOUT_S, fresh_database
 
 
@@ -30,6 +30,7 @@ def settings(postgres_server_uri: str, redis_server_uri: str) -> ApiSettings:
         postgres_connect_timeout_s=CONNECT_TIMEOUT_S,
         postgres_pool_size=2,
         redis_uri=SecretStr(redis_server_uri),
+        assistant_redis_uri=SecretStr(assistant_database(redis_server_uri)),
         redis_max_connections=8,
         redis_timeout_s=5,
         replay_max_active=2,

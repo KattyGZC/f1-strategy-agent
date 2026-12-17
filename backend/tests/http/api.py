@@ -88,9 +88,15 @@ async def calibrate(postgres_uri: str) -> None:
         )
 
 
+def assistant_database(redis_uri: str) -> str:
+    """The same test server, another database: the assistant's keys stay apart, as in the stack."""
+    return redis_uri.removesuffix("/0") + "/1"
+
+
 async def flush(redis_uri: str) -> None:
+    """Empties every database of the server: the replays' and the assistant's."""
     client = Redis.from_url(redis_uri)
-    await client.flushdb()
+    await client.flushall()
     await client.aclose()
 
 

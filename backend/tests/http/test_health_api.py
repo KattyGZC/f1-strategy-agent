@@ -26,13 +26,13 @@ def client_for(settings: ApiSettings) -> Iterator[TestClient]:
         yield test_client
 
 
-def test_the_api_is_ready_when_postgres_and_redis_answer(client: TestClient) -> None:
+def test_the_api_is_ready_when_every_store_answers(client: TestClient) -> None:
     response = client.get("/api/health/ready")
 
     assert response.status_code == 200
     assert response.json() == {
         "status": "ready",
-        "dependencies": {"postgres": "ok", "redis": "ok"},
+        "dependencies": {"postgres": "ok", "redis": "ok", "assistant_redis": "ok"},
     }
 
 
@@ -56,13 +56,34 @@ def test_redis_down_makes_the_api_not_ready_and_is_logged(
         "detail": "not answering: redis",
         "code": "not_ready",
         "request_id": response.headers["x-request-id"],
-        "dependencies": {"postgres": "ok", "redis": "failed"},
+        "dependencies": {"postgres": "ok", "redis": "failed", "assistant_redis": "ok"},
     }
     assert [
         (record.getMessage(), getattr(record, "fields", None))
         for record in caplog.records
         if record.name == "f1_strategy.http" and record.levelname == "WARNING"
     ] == [("dependency_unavailable", {"dependency": "redis", "error": "ConnectionError"})]
+
+
+def test_the_assistant_redis_down_makes_the_api_not_ready(settings: ApiSettings) -> None:
+    down = settings.model_copy(
+        update={
+            "assistant_redis_uri": SecretStr(CLOSED_PORT_REDIS),
+            "redis_timeout_s": 3,
+            "readiness_timeout_s": 5,
+        }
+    )
+
+    with client_for(down) as client:
+        response = client.get("/api/health/ready")
+
+    assert response.status_code == 503
+    assert response.json() == {
+        "detail": "not answering: assistant_redis",
+        "code": "not_ready",
+        "request_id": response.headers["x-request-id"],
+        "dependencies": {"postgres": "ok", "redis": "ok", "assistant_redis": "failed"},
+    }
 
 
 def test_postgres_down_names_the_pool_error(settings: ApiSettings) -> None:
@@ -78,7 +99,11 @@ def test_postgres_down_names_the_pool_error(settings: ApiSettings) -> None:
         response = client.get("/api/health/ready")
 
     assert response.status_code == 503
-    assert response.json()["dependencies"] == {"postgres": "failed", "redis": "ok"}
+    assert response.json()["dependencies"] == {
+        "postgres": "failed",
+        "redis": "ok",
+        "assistant_redis": "ok",
+    }
 
 
 def test_a_request_outside_the_schema_answers_each_invalid_field_without_its_value(

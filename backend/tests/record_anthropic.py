@@ -69,6 +69,7 @@ def local_settings() -> ApiSettings:
     return ApiSettings(
         postgres_uri=SecretStr(_local_postgres_uri()),
         redis_uri=SecretStr("redis://localhost:6379/0"),
+        assistant_redis_uri=SecretStr("redis://localhost:6379/1"),
         assistant_enabled=True,
     )
 
