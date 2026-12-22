@@ -144,6 +144,7 @@ jobs:
         run: test "$(curl --fail --silent http://localhost/api/health | jq -r .image_sha)" = "$(git rev-parse HEAD)"
       - run: curl --fail --silent http://localhost/api/health/ready
       - run: make edge-check STACK=prod
+      - run: make deploy-check STACK=prod
       # The images this job built and checked, published once per commit on main (ADR 0026). The
       # deploy waits for the whole run to pass, so an image of a red commit is never started.
       - if: github.event_name == 'push'
