@@ -1,13 +1,16 @@
 # STACK=prod runs the production stack (infra/compose.prod.yaml) on this machine, with images
-# built here under the names of this commit; Caddy is then the edge.
+# built here under the names of this commit; Caddy is then the edge. Its `up` builds them once and
+# its one-off runs use them as built, so `make push` publishes the images the stack ran.
 STACK ?= local
 ifeq ($(STACK),local)
 COMPOSE := docker compose --env-file .env -f infra/compose.yaml
+RUN_BUILD := --build
 EDGE_URL := http://localhost:8080
 EDGE_CADDY :=
 else ifeq ($(STACK),prod)
 export IMAGE_SHA ?= $(shell git rev-parse HEAD)
 COMPOSE := docker compose --env-file .env -f infra/compose.yaml -f infra/compose.prod.yaml
+RUN_BUILD :=
 EDGE_URL := http://localhost
 EDGE_CADDY := http://caddy
 else
@@ -16,11 +19,11 @@ endif
 OPENAPI_TMP := .openapi-check
 # A lint suppression with nothing after its codes: each one must say why, after a dash.
 UNEXPLAINED_SUPPRESSION := (\# noqa(: [A-Z0-9, ]+)?|\# type: ignore(\[[^]]*\])?|oxlint-disable[a-z-]*( [a-z/-]+)?|@ts-(ignore|expect-error))[[:space:]]*$$
-CLI := $(COMPOSE) run --build --rm backend python -m f1_strategy.adapters.cli
-MIGRATE := $(COMPOSE) run --build --rm backend python -m f1_strategy.adapters.migrate
+CLI := $(COMPOSE) run $(RUN_BUILD) --rm backend python -m f1_strategy.adapters.cli
+MIGRATE := $(COMPOSE) run $(RUN_BUILD) --rm backend python -m f1_strategy.adapters.migrate
 FIRST_SEASON := 2023
 
-.PHONY: install check compose-check fast-check backend-static backend-check frontend-static frontend-check mutation edge-check assistant-eval openapi openapi-check format up down logs migrate ingest ingest-telemetry ingest-rules embed transform calibrate refresh rebuild
+.PHONY: install check compose-check fast-check backend-static backend-check frontend-static frontend-check mutation edge-check assistant-eval openapi openapi-check format up down push logs migrate ingest ingest-telemetry ingest-rules embed transform calibrate refresh rebuild
 
 install:
 	cd backend && uv sync --locked
@@ -92,6 +95,11 @@ up:
 
 down:
 	$(COMPOSE) down
+
+# The backend and frontend images of this commit, to GitHub Container Registry (ADR 0026).
+push:
+	@test "$(STACK)" = prod || { echo "make push publishes the production images: STACK=prod" >&2; exit 1; }
+	$(COMPOSE) push backend frontend
 
 logs:
 	$(COMPOSE) logs --follow
