@@ -57,6 +57,7 @@ Entries are written with the `devlog` skill (`.claude/skills/devlog/`) at the en
 | 2026-12-17 | [01. Phase 7 T6: Caddy in front, real_ip in nginx](2026-12-17-01-caddy-real-ip.md) |
 | 2026-12-17 | [02. Phase 7 T7: the production compose file, tested in CI](2026-12-17-02-compose-prod.md) |
 | 2026-12-22 | [01. Phase 7 T8: images by SHA in GitHub Container Registry](2026-12-22-01-images-by-sha.md) |
+| 2026-12-22 | [02. The image push to GHCR, one image at a time](2026-12-22-02-ghcr-sequential-push.md) |
 
 ## Template
 
