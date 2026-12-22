@@ -123,6 +123,14 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v7
+      # The containerd image store, as on Docker Desktop and a fresh Docker 29 install. The classic
+      # store's pusher reads each blob back right after uploading it, and GHCR can still answer 404
+      # then, which fails the push with "unknown blob"; containerd's pusher does not (ADR 0026).
+      - name: The containerd image store
+        run: |
+          echo '{"features": {"containerd-snapshotter": true}}' | sudo tee /etc/docker/daemon.json
+          sudo systemctl restart docker
+          docker info --format '{{json .DriverStatus}}' | grep --quiet io.containerd.snapshotter
       - run: cp .env.example .env
       - run: make up
       - run: curl --fail --silent http://localhost:8080/api/health
