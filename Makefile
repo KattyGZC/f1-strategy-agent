@@ -96,11 +96,10 @@ up:
 down:
 	$(COMPOSE) down
 
-# The backend and frontend images of this commit, to GitHub Container Registry (ADR 0026), one
-# after the other: GHCR answers "unknown blob" when two images upload their layers at once.
+# The backend and frontend images of this commit, to GitHub Container Registry (ADR 0026).
 push:
 	@test "$(STACK)" = prod || { echo "make push publishes the production images: STACK=prod" >&2; exit 1; }
-	$(COMPOSE) --parallel 1 push backend frontend
+	$(COMPOSE) push backend frontend
 
 logs:
 	$(COMPOSE) logs --follow
