@@ -114,6 +114,7 @@ make assistant-eval # the 21 golden questions against the real model, through a 
 make compose-check # the production compose file publishes only Caddy, and caps and restarts every service
 make edge-check # against a running stack (STACK=prod: the production stack, behind Caddy): request ids, error shape, limits, headers, caching, fonts, the answers' stream and whose X-Forwarded-For is believed, at nginx
 make push       # STACK=prod only: this commit's backend and frontend images to GitHub Container Registry; CI runs it on every commit to main
+make deploy-check # STACK=prod only, on a running production stack: infra/deploy.sh fails a first deploy, deploys this commit, then rolls a failing one back
 make format     # apply the formatters
 make openapi    # regenerate the frontend API client after changing an endpoint
 ```

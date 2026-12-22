@@ -99,8 +99,8 @@ Verification: a merge publishes both images; `docker run` of the backend image a
 
 #### T9. The deploy script and its rollback
 
-- [ ] `infra/deploy.sh`: pull the SHA's images, migrate, start, smoke test (`/api/health` SHA and `/api/health/ready`), record the good SHA; on failure start the previous SHA, check it, exit non-zero naming both (ADR 0026).
-- [ ] CI runs the rollback path against a smoke test that fails on purpose.
+- [x] `infra/deploy.sh`: pull the SHA's images, migrate, start, smoke test (`/api/health` SHA and `/api/health/ready`), record the good SHA; on failure start the previous SHA, check it, exit non-zero naming both (ADR 0026). It takes the compose command, the SHA, the public address and the state file as arguments; a failed pull or migration stops before the running stack is touched.
+- [x] CI runs the rollback path against a smoke test that fails on purpose. `make deploy-check STACK=prod` deploys this commit's images under another tag, which report this commit's SHA, so the smoke test fails without a hook in the script: a first deploy stops the stack, a good one is recorded, a failing one after it is rolled back.
 
 Verification: CI shows the rollback restoring the previous SHA. Size M. Depends on T8.
 
