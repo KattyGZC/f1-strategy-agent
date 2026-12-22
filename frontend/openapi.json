@@ -517,6 +517,10 @@
       },
       "HealthResponse": {
         "properties": {
+          "image_sha": {
+            "title": "Image Sha",
+            "type": "string"
+          },
           "status": {
             "const": "ok",
             "title": "Status",
@@ -524,7 +528,8 @@
           }
         },
         "required": [
-          "status"
+          "status",
+          "image_sha"
         ],
         "title": "HealthResponse",
         "type": "object"
@@ -2482,7 +2487,7 @@
     },
     "/api/health": {
       "get": {
-        "description": "Liveness: the process answers.",
+        "description": "Liveness: the process answers, and names the commit its image was built from, which the\ndeploy compares with the one it started (ADR 0026).",
         "operationId": "read_health_api_health_get",
         "responses": {
           "200": {

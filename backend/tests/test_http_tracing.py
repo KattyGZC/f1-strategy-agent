@@ -17,6 +17,7 @@ from f1_strategy.adapters.http.errors import handler_for, install_error_handlers
 from f1_strategy.adapters.http.tracing import RequestTracing
 from f1_strategy.adapters.observability import JsonFormatter
 from f1_strategy.application.replay import ReplayNotFoundError
+from tests.images import IMAGE_SHA
 
 EDGE_ID = "0123456789abcdef0123456789abcdef"
 
@@ -48,7 +49,7 @@ def request_line(stream: io.StringIO) -> dict[str, object]:
 def test_a_response_carries_a_new_request_id_and_its_request_is_logged_once(
     log: io.StringIO,
 ) -> None:
-    response = TestClient(create_app()).get("/api/health")
+    response = TestClient(create_app(image_sha=IMAGE_SHA)).get("/api/health")
 
     request_id = response.headers["x-request-id"]
     line = request_line(log)
@@ -68,14 +69,18 @@ def test_a_response_carries_a_new_request_id_and_its_request_is_logged_once(
 
 
 def test_the_edge_request_id_is_kept_on_the_response_and_the_log(log: io.StringIO) -> None:
-    response = TestClient(create_app()).get("/api/health", headers={"X-Request-ID": EDGE_ID})
+    response = TestClient(create_app(image_sha=IMAGE_SHA)).get(
+        "/api/health", headers={"X-Request-ID": EDGE_ID}
+    )
 
     assert response.headers["x-request-id"] == EDGE_ID
     assert request_line(log)["request_id"] == EDGE_ID
 
 
 def test_a_client_id_that_could_write_into_the_logs_is_replaced() -> None:
-    response = TestClient(create_app()).get("/api/health", headers={"X-Request-ID": "a b"})
+    response = TestClient(create_app(image_sha=IMAGE_SHA)).get(
+        "/api/health", headers={"X-Request-ID": "a b"}
+    )
 
     assert response.headers["x-request-id"] != "a b"
     assert len(response.headers["x-request-id"]) == 32
@@ -96,7 +101,7 @@ UNROUTED = {
 def test_a_request_the_router_cannot_route_answers_in_the_error_shape(
     log: io.StringIO, request_: tuple[str, str], status: int, code: str, detail: str
 ) -> None:
-    response = TestClient(create_app()).request(*request_)
+    response = TestClient(create_app(image_sha=IMAGE_SHA)).request(*request_)
 
     assert response.status_code == status
     assert response.json() == {
@@ -110,7 +115,7 @@ def test_a_request_the_router_cannot_route_answers_in_the_error_shape(
 def test_an_unexpected_error_is_logged_with_its_route_and_answered_without_its_traceback(
     log: io.StringIO,
 ) -> None:
-    response = TestClient(create_app()).get("/api/replays/abc")
+    response = TestClient(create_app(image_sha=IMAGE_SHA)).get("/api/replays/abc")
 
     (unhandled,) = [line for line in logged(log) if line["event"] == "unhandled_error"]
     assert response.status_code == 500
@@ -212,6 +217,6 @@ def test_a_route_whose_path_the_request_does_not_end_with_is_logged_as_it_is(
 
 
 def test_a_route_of_an_included_router_is_logged_with_its_prefix(log: io.StringIO) -> None:
-    TestClient(create_app()).get("/api/replays/abc/events")
+    TestClient(create_app(image_sha=IMAGE_SHA)).get("/api/replays/abc/events")
 
     assert request_line(log)["route"] == "/api/replays/{replay_id}/events"

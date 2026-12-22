@@ -7,14 +7,18 @@ from f1_strategy.adapters.http import app
 from f1_strategy.adapters.http.openapi import render_openapi
 from f1_strategy.domain.assistant import AnswerEventKind
 from f1_strategy.domain.replay import EventKind
+from tests.images import IMAGE_SHA
 
 
 def test_openapi_documents_the_health_response() -> None:
     document = json.loads(render_openapi())
 
     assert document["components"]["schemas"]["HealthResponse"] == {
-        "properties": {"status": {"const": "ok", "title": "Status", "type": "string"}},
-        "required": ["status"],
+        "properties": {
+            "image_sha": {"title": "Image Sha", "type": "string"},
+            "status": {"const": "ok", "title": "Status", "type": "string"},
+        },
+        "required": ["status", "image_sha"],
         "title": "HealthResponse",
         "type": "object",
     }
@@ -100,4 +104,4 @@ def test_a_registered_schema_that_conflicts_with_a_routes_fails_the_document(
     monkeypatch.setattr(app, "EXTRA_SCHEMAS", (ErrorResponse,))
 
     with pytest.raises(RuntimeError, match="already holds another ErrorResponse"):
-        app.create_app().openapi()
+        app.create_app(image_sha=IMAGE_SHA).openapi()

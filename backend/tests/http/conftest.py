@@ -14,6 +14,7 @@ from f1_strategy.adapters.http.services import ApiServices, api_services
 from f1_strategy.adapters.migrate import upgrade
 from f1_strategy.adapters.settings import ApiSettings
 from tests.http.api import SHORT_RACE, assistant_database, calibrate, flush, load
+from tests.images import IMAGE_SHA
 from tests.postgres import CONNECT_TIMEOUT_S, fresh_database
 
 
@@ -24,6 +25,7 @@ def settings(postgres_server_uri: str, redis_server_uri: str) -> ApiSettings:
     asyncio.run(load(postgres_uri, SHORT_RACE), loop_factory=asyncio.SelectorEventLoop)
     asyncio.run(flush(redis_server_uri))
     return ApiSettings(
+        image_sha=IMAGE_SHA,
         log_level="INFO",
         readiness_timeout_s=2,
         postgres_uri=SecretStr(postgres_uri),
@@ -78,7 +80,9 @@ def client(settings: ApiSettings) -> Iterator[TestClient]:
 
     # psycopg's async driver needs the selector loop, also in the test client's thread.
     options = {"loop_factory": asyncio.SelectorEventLoop}
-    with TestClient(create_app(services), backend_options=options) as test_client:
+    with TestClient(
+        create_app(services, image_sha=IMAGE_SHA), backend_options=options
+    ) as test_client:
         yield test_client
 
 

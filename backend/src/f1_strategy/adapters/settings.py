@@ -64,6 +64,7 @@ class Settings(PostgresSettings, VoyageSettings):
 
 
 class ApiSettings(PostgresSettings, VoyageSettings):
+    image_sha: str = Field(min_length=1)
     log_level: LogLevel
     readiness_timeout_s: float = Field(gt=0)
     postgres_pool_size: int = Field(gt=0)

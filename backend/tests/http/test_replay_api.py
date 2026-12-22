@@ -13,6 +13,7 @@ from f1_strategy.adapters.replay_events import ReplayEvent, wire_event
 from f1_strategy.adapters.replay_store import RedisReplayStore
 from f1_strategy.adapters.settings import ApiSettings
 from tests.http.api import EVENTS, LAP_1_S, SESSION, error_body
+from tests.images import IMAGE_SHA
 
 UNKNOWN_SESSION = 9999
 WIRE = TypeAdapter(ReplayEvent)
@@ -206,7 +207,7 @@ def test_a_failed_replay_ends_its_stream_with_the_failure(
 def test_the_app_without_its_lifespan_answers_an_internal_error_and_logs_why(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    response = TestClient(create_app()).get("/api/replays/abc")
+    response = TestClient(create_app(image_sha=IMAGE_SHA)).get("/api/replays/abc")
 
     unhandled = [record for record in caplog.records if record.getMessage() == "unhandled_error"]
     assert response.status_code == 500
@@ -246,7 +247,7 @@ def test_the_app_built_alone_reads_its_settings_when_it_starts(
         monkeypatch.setenv(name.upper(), str(secret))
     options = {"loop_factory": asyncio.SelectorEventLoop}
 
-    with TestClient(create_app(), backend_options=options) as test_client:
+    with TestClient(create_app(image_sha=IMAGE_SHA), backend_options=options) as test_client:
         assert test_client.get("/api/health/ready").status_code == 200
 
 

@@ -83,6 +83,7 @@ from tests.assistant_fakes import (
     tool_turn,
 )
 from tests.http.api import RACE_CALIBRATION, SESSION, error_body
+from tests.images import IMAGE_SHA
 from tests.simulated_race import HARD_ONLY, SOFT_THEN_HARD
 
 QUESTION = "How many stops did Norris make at Monza 2024?"
@@ -135,7 +136,9 @@ def client_with(settings: ApiSettings, assistant: Assistant) -> Iterator[TestCli
             yield replace(running, assistant=assistant)
 
     options = {"loop_factory": asyncio.SelectorEventLoop}
-    with TestClient(create_app(services), backend_options=options) as test_client:
+    with TestClient(
+        create_app(services, image_sha=IMAGE_SHA), backend_options=options
+    ) as test_client:
         yield test_client
 
 
@@ -454,7 +457,9 @@ def test_an_enabled_assistant_starts_available_with_its_model(settings: ApiSetti
     )
     options = {"loop_factory": asyncio.SelectorEventLoop}
 
-    with TestClient(create_app(lambda: api_services(enabled)), backend_options=options) as client:
+    with TestClient(
+        create_app(lambda: api_services(enabled), image_sha=IMAGE_SHA), backend_options=options
+    ) as client:
         response = client.get("/api/assistant")
 
     assert response.status_code == 200
@@ -570,7 +575,9 @@ def test_an_enabled_assistant_with_no_budget_left_is_paused_until_midnight(
     )
     options = {"loop_factory": asyncio.SelectorEventLoop}
 
-    with TestClient(create_app(lambda: api_services(enabled)), backend_options=options) as client:
+    with TestClient(
+        create_app(lambda: api_services(enabled), image_sha=IMAGE_SHA), backend_options=options
+    ) as client:
         status = client.get("/api/assistant").json()
         response = client.post("/api/answers", json={"question": QUESTION})
 

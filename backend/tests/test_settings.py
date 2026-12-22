@@ -2,8 +2,10 @@ import pytest
 from pydantic import ValidationError
 
 from f1_strategy.adapters.settings import ApiSettings, Settings
+from tests.images import IMAGE_SHA
 
 API_VALUES: dict[str, object] = {
+    "image_sha": IMAGE_SHA,
     "log_level": "INFO",
     "readiness_timeout_s": 2,
     "postgres_uri": "postgresql://f1:f1@localhost:5432/f1",
@@ -89,6 +91,11 @@ def test_a_timeout_not_below_the_answers_is_refused(
 ) -> None:
     with pytest.raises(ValidationError, match=f"{name} must be below ASSISTANT_ANSWER_TIMEOUT_S"):
         api_settings(**{setting: timeout_s})
+
+
+def test_an_api_without_its_image_sha_is_refused() -> None:
+    with pytest.raises(ValidationError, match="image_sha"):
+        api_settings(image_sha="")
 
 
 def test_the_keys_never_show_in_the_settings_repr() -> None:

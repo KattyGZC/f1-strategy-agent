@@ -67,6 +67,7 @@ class RecordingTransport(httpx2.AsyncBaseTransport):
 def local_settings() -> ApiSettings:
     """The API's settings from the environment, with the stack's ports as seen from the host."""
     return ApiSettings(
+        image_sha="local",
         postgres_uri=SecretStr(_local_postgres_uri()),
         redis_uri=SecretStr("redis://localhost:6379/0"),
         assistant_redis_uri=SecretStr("redis://localhost:6379/1"),

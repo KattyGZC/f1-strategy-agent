@@ -19,7 +19,7 @@ import {
 } from './testing.ts'
 
 const API = {
-  'GET /api/health': () => json({ status: 'ok' }),
+  'GET /api/health': () => json({ status: 'ok', image_sha: 'local' }),
   'GET /api/sessions': () => json([SESSION]),
   'GET /api/races': () => json([RACE]),
   'GET /api/races/9472': () => json(RACE_MODEL),
