@@ -8,7 +8,7 @@ Una plataforma de Fórmula 1 que se está reconstruyendo por fases: un pipeline 
 
 Fase 0, la base:
 
-- **Backend** (`backend/`): Python 3.12, FastAPI, un endpoint, `GET /api/health`. En capas: dominio, aplicación y adaptadores; `import-linter` rompe el build si una capa interna importa una externa.
+- **Backend** (`backend/`): Python 3.12, FastAPI, `GET /api/health` nombra el commit del que se construyó su imagen. En capas: dominio, aplicación y adaptadores; `import-linter` rompe el build si una capa interna importa una externa.
 - **Frontend** (`frontend/`): React, Vite y TypeScript en modo estricto. Muestra el estado de la API mediante un cliente generado a partir del esquema OpenAPI del backend.
 - **Infraestructura** (`infra/compose.yaml`): PostgreSQL con pgvector, MongoDB, Redis para los replays, un segundo Redis para el presupuesto del asistente, el backend y el frontend.
 - **CI** (`.github/workflows/ci.yml`): las mismas comprobaciones que `make check` en cada pull request, una comprobación de que el cliente generado coincide con la API, pruebas de mutación del dominio y una prueba de humo del stack completo con las comprobaciones del borde. `main` recibe cambios solo por pull request con estas comprobaciones en verde; la dueña puede hacer merge con una en rojo (ADR 0010).
@@ -113,6 +113,7 @@ make mutation   # pruebas de mutación del dominio en un contenedor Linux; falla
 make assistant-eval # las 21 preguntas golden contra el modelo real, a través de un stack en marcha con el asistente encendido; cerca de 1 USD por corrida, ONLY=<id> para una sola
 make compose-check # el compose de producción solo publica Caddy, y limita y reinicia cada servicio
 make edge-check # contra un stack en marcha (STACK=prod: el stack de producción, detrás de Caddy): ids de petición, forma de los errores, límites, cabeceras, caché, fuentes, el stream de las respuestas y de quién se cree X-Forwarded-For, en nginx
+make push       # solo STACK=prod: las imágenes del backend y del frontend de este commit a GitHub Container Registry; CI lo corre en cada commit a main
 make format     # aplica los formateadores
 make openapi    # regenera el cliente de la API del frontend tras cambiar un endpoint
 ```

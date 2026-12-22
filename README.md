@@ -8,7 +8,7 @@ A Formula 1 platform being rebuilt in phases: a pipeline that ingests historical
 
 Phase 0, the foundation:
 
-- **Backend** (`backend/`): Python 3.12, FastAPI, one endpoint, `GET /api/health`. Layered as domain, application and adapters; `import-linter` fails the build if an inner layer imports an outer one.
+- **Backend** (`backend/`): Python 3.12, FastAPI, `GET /api/health` names the commit its image was built from. Layered as domain, application and adapters; `import-linter` fails the build if an inner layer imports an outer one.
 - **Frontend** (`frontend/`): React, Vite and TypeScript in strict mode. It shows the API status through a client generated from the backend's OpenAPI schema.
 - **Infrastructure** (`infra/compose.yaml`): PostgreSQL with pgvector, MongoDB, Redis for the replays, a second Redis for the assistant's budget, the backend and the frontend.
 - **CI** (`.github/workflows/ci.yml`): the same checks as `make check` on every pull request, a check that the generated client matches the API, mutation testing of the domain, and a smoke test of the full stack with the edge checks. `main` takes changes only through a pull request with these checks green; the owner can merge past a red one (ADR 0010).
@@ -113,6 +113,7 @@ make mutation   # mutation testing of the domain in a Linux container; fails if 
 make assistant-eval # the 21 golden questions against the real model, through a running stack with the assistant on; about 1 USD a run, ONLY=<id> for one
 make compose-check # the production compose file publishes only Caddy, and caps and restarts every service
 make edge-check # against a running stack (STACK=prod: the production stack, behind Caddy): request ids, error shape, limits, headers, caching, fonts, the answers' stream and whose X-Forwarded-For is believed, at nginx
+make push       # STACK=prod only: this commit's backend and frontend images to GitHub Container Registry; CI runs it on every commit to main
 make format     # apply the formatters
 make openapi    # regenerate the frontend API client after changing an endpoint
 ```
