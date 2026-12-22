@@ -23,7 +23,7 @@ CLI := $(COMPOSE) run $(RUN_BUILD) --rm backend python -m f1_strategy.adapters.c
 MIGRATE := $(COMPOSE) run $(RUN_BUILD) --rm backend python -m f1_strategy.adapters.migrate
 FIRST_SEASON := 2023
 
-.PHONY: install check compose-check fast-check backend-static backend-check frontend-static frontend-check mutation edge-check assistant-eval openapi openapi-check format up down push logs migrate ingest ingest-telemetry ingest-rules embed transform calibrate refresh rebuild
+.PHONY: install check compose-check fast-check backend-static backend-check frontend-static frontend-check mutation edge-check assistant-eval openapi openapi-check format up down push deploy-check logs migrate ingest ingest-telemetry ingest-rules embed transform calibrate refresh rebuild
 
 install:
 	cd backend && uv sync --locked
@@ -95,6 +95,12 @@ up:
 
 down:
 	$(COMPOSE) down
+
+# deploy.sh's three endings against this machine's production stack: a failed first deploy, a good
+# one, and a failed one rolled back (ADR 0026). The deploy itself runs only from GitHub Actions.
+deploy-check:
+	@test "$(STACK)" = prod || { echo "make deploy-check runs against the production stack: STACK=prod" >&2; exit 1; }
+	sh infra/deploy-check.sh "$(COMPOSE)" $(IMAGE_SHA) $(EDGE_URL)
 
 # The backend and frontend images of this commit, to GitHub Container Registry (ADR 0026).
 push:
