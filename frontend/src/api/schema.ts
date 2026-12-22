@@ -55,7 +55,8 @@ export interface paths {
         };
         /**
          * Read Health
-         * @description Liveness: the process answers.
+         * @description Liveness: the process answers, and names the commit its image was built from, which the
+         *     deploy compares with the one it started (ADR 0026).
          */
         get: operations["read_health_api_health_get"];
         put?: never;
@@ -528,6 +529,8 @@ export interface components {
         FlagScope: "Track" | "Sector" | "Driver";
         /** HealthResponse */
         HealthResponse: {
+            /** Image Sha */
+            image_sha: string;
             /**
              * Status
              * @constant

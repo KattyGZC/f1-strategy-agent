@@ -113,10 +113,14 @@ jobs:
 
   stack:
     needs: changes
-    if: needs.changes.outputs.infra == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true'
+    # Every commit on main runs it, whatever it changed: its images are what the deploy pulls.
+    if: github.event_name == 'push' || needs.changes.outputs.infra == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true'
     # mongod 8 refuses to start on kernels 6.19 to 7.0.13 (jira.mongodb.org/browse/SERVER-121912),
     # and ubuntu-24.04 images from 20261018 run 7.0.0. Back to ubuntu-latest once mongo:8 starts there.
     runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v7
       - run: cp .env.example .env
@@ -128,8 +132,18 @@ jobs:
       # The production stack, with images built here under this commit's names; Caddy is the edge.
       - run: make compose-check
       - run: make up STACK=prod
-      - run: curl --fail --silent http://localhost/api/health
+      - name: The backend names the commit it was built from
+        run: test "$(curl --fail --silent http://localhost/api/health | jq -r .image_sha)" = "$(git rev-parse HEAD)"
       - run: curl --fail --silent http://localhost/api/health/ready
       - run: make edge-check STACK=prod
+      # The images this job built and checked, published once per commit on main (ADR 0026). The
+      # deploy waits for the whole run to pass, so an image of a red commit is never started.
+      - if: github.event_name == 'push'
+        name: Log in to GitHub Container Registry
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GHCR_TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
+      - if: github.event_name == 'push'
+        run: make push STACK=prod
       - if: always()
         run: make down STACK=prod

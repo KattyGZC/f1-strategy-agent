@@ -19,6 +19,7 @@ type DependencyState = Literal["ok", "failed"]
 
 class HealthResponse(BaseModel):
     status: Literal["ok"]
+    image_sha: str
 
 
 class ReadyResponse(BaseModel):
@@ -31,9 +32,11 @@ class NotReadyResponse(ErrorResponse):
 
 
 @router.get("/health")
-async def read_health() -> HealthResponse:
-    """Liveness: the process answers."""
-    return HealthResponse(status="ok")
+async def read_health(request: Request) -> HealthResponse:
+    """Liveness: the process answers, and names the commit its image was built from, which the
+    deploy compares with the one it started (ADR 0026)."""
+    image_sha: str = request.app.state.image_sha
+    return HealthResponse(status="ok", image_sha=image_sha)
 
 
 @router.get(

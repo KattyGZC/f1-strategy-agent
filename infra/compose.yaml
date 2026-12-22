@@ -55,7 +55,11 @@ services:
       retries: 10
 
   backend:
-    build: ../backend
+    build:
+      context: ../backend
+      args:
+        # The production stack builds and runs a commit's images; this one is a working copy.
+        IMAGE_SHA: ${IMAGE_SHA:-local}
     environment:
       POSTGRES_URI: postgresql://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@postgres:5432/${POSTGRES_DB:?}
       POSTGRES_CONNECT_TIMEOUT_S: ${POSTGRES_CONNECT_TIMEOUT_S:?}

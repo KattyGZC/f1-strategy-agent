@@ -5,7 +5,8 @@ from f1_strategy.adapters.http.app import create_app
 
 
 def render_openapi() -> str:
-    return json.dumps(create_app().openapi(), indent=2, sort_keys=True) + "\n"
+    """The schema, which does not depend on the image the app runs in."""
+    return json.dumps(create_app(image_sha="openapi").openapi(), indent=2, sort_keys=True) + "\n"
 
 
 if __name__ == "__main__":

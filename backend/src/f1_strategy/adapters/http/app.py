@@ -28,12 +28,13 @@ def production_app() -> FastAPI:
     loads it, before uvicorn logs its own start, so every line of the process is JSON."""
     settings = ApiSettings()
     configure_logging(settings.log_level)
-    return create_app(lambda: api_services(settings))
+    return create_app(lambda: api_services(settings), image_sha=settings.image_sha)
 
 
-def create_app(services: ServicesFactory = services_from_settings) -> FastAPI:
+def create_app(services: ServicesFactory = services_from_settings, *, image_sha: str) -> FastAPI:
     """The API. Its services open with the app's lifespan, so building it, as the
-    OpenAPI export does, reads no settings and connects to nothing."""
+    OpenAPI export does, reads no settings and connects to nothing. `image_sha` is the commit
+    the running image was built from, which liveness reports."""
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -44,6 +45,7 @@ def create_app(services: ServicesFactory = services_from_settings) -> FastAPI:
     app = FastAPI(
         title="F1 Strategy Agent", version="0.1.0", lifespan=lifespan, responses=EVERY_ROUTE
     )
+    app.state.image_sha = image_sha
     app.include_router(health.router, prefix="/api")
     app.include_router(replays.router, prefix="/api")
     app.include_router(sessions.router, prefix="/api")

@@ -86,14 +86,14 @@ Verification: `make check`, `make edge-check` against the local stack, a sabotag
 
 Verification: CI green; `make compose-check` (`docker compose ... config`) shows no port but Caddy's; a sabotage per check. Size M. Depends on T5, T6.
 
-**Checkpoint B.** The production compose file runs in CI with Caddy, the persistent ledger and the `real_ip` checks. Review with the author.
+**Checkpoint B.** The production compose file runs in CI with Caddy, the persistent ledger and the `real_ip` checks. Review with the author. Reviewed 2026-12-22: CI on `main` after #66 green in every job; the `stack` job starts the production stack, Caddy answers on port 80 and `make edge-check STACK=prod` passes.
 
 ### Slice C: deploy on merge
 
 #### T8. Images by SHA in GitHub Container Registry
 
-- [ ] CI builds the backend and frontend once per green commit on `main`, tags them with the SHA, pushes them as public packages.
-- [ ] `GET /api/health` reports the image's SHA, from a build argument.
+- [x] CI builds the backend and frontend once per green commit on `main`, tags them with the SHA, pushes them as public packages. The `stack` job pushes the images it built and checked on every commit to `main`; the deploy, not the push, waits for the whole run (dated note in ADR 0026). The author makes each package public once, after its first push.
+- [x] `GET /api/health` reports the image's SHA, from a build argument. A build without one fails; the local stack's image says `local`. With `STACK=prod`, one-off runs reuse the image `up` built, so the image CI pushes is the one it checked.
 
 Verification: a merge publishes both images; `docker run` of the backend image answers its SHA. Size S. Depends on T7.
 

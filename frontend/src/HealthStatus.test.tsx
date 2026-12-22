@@ -23,7 +23,9 @@ const neverAnsweringFetch: typeof fetch = () => new Promise(() => {})
 describe('HealthStatus', () => {
   it('shows the status the API returns', async () => {
     render(
-      <HealthStatus client={createApiClient(API_ORIGIN, respondWith({ status: 'ok' }, 200))} />,
+      <HealthStatus
+        client={createApiClient(API_ORIGIN, respondWith({ status: 'ok', image_sha: 'local' }, 200))}
+      />,
     )
 
     expect(await screen.findByText('API status: ok')).toBeInTheDocument()

@@ -11,6 +11,7 @@ from pydantic import SecretStr
 from f1_strategy.adapters.http.app import create_app
 from f1_strategy.adapters.http.services import ApiServices, api_services
 from f1_strategy.adapters.settings import ApiSettings
+from tests.images import IMAGE_SHA
 
 CLOSED_PORT_REDIS = "redis://127.0.0.1:1/0"
 CLOSED_PORT_POSTGRES = "postgresql://f1:f1@127.0.0.1:1/f1"
@@ -22,7 +23,9 @@ def client_for(settings: ApiSettings) -> Iterator[TestClient]:
         return api_services(settings)
 
     options = {"loop_factory": asyncio.SelectorEventLoop}
-    with TestClient(create_app(services), backend_options=options) as test_client:
+    with TestClient(
+        create_app(services, image_sha=IMAGE_SHA), backend_options=options
+    ) as test_client:
         yield test_client
 
 
