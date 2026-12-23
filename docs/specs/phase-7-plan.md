@@ -27,7 +27,7 @@ T4 + T11 ── T14 the weekly timer and the first full load ── checkpoint D
 T1 to T14 ── T15 close the phase
 ```
 
-Slices A and B are independent and can interleave. T10 needs the Hetzner account (ask first) and can start once T7 fixes what the host runs.
+Slices A and B are independent and can interleave. T10 needs the provider account (ask first) and can start once T7 fixes what the host runs.
 
 ## Tasks
 
@@ -106,11 +106,12 @@ Verification: CI shows the rollback restoring the previous SHA. Size M. Depends 
 
 #### T10. The server
 
-- [ ] **Ask first:** the author creates the Hetzner account and the CX23; Jael adds the DNS record.
-- [ ] `infra/server/cloud-init.yaml` (deploy user, key-only SSH, no root login, Docker with compose, unattended upgrades, swap, the systemd units) and the Hetzner Cloud Firewall (22, 80, 443).
-- [ ] A section in the README on creating the server from that file.
+- [x] **Ask first:** the author created the DigitalOcean account and the 2 GB Droplet in New York (ADR 0026, note of 2026-12-23). Jael adds the DNS record in T11, when there is something to serve.
+- [x] `infra/server/provision.sh` (admin and deploy users, key-only SSH, no root login, Docker with compose, unattended upgrades that reboot, swap, `ufw`), safe to run again, and the Cloud Firewall (22, 80, 443). A script instead of cloud-init, so it runs again on a live host; the systemd units move to T14.
+- [x] `infra/deploy.sh` keeps the images of the deployed commit and the one before it only; `make deploy-check` checks both.
+- [x] A section in the README on creating the server from that script.
 
-Verification: a server made from the file; a port scan finds 22, 80 and 443 only; mongod 8 starts on its kernel. Size M. Depends on T7.
+Verification: a server made from the script, which a second run leaves unchanged; a port scan finds 22, 80 and 443 only, on IPv4 and IPv6; mongod 8 starts on its kernel. Size M. Depends on T7.
 
 #### T11. Deploy on merge
 
@@ -140,7 +141,7 @@ Verification: stopping the backend on the server mails the author within 5 minut
 
 #### T14. The weekly timer and the first full load
 
-- [ ] `f1-refresh.timer` and `.service` (ADR 0028) installed by cloud-init and by the deploy when they change; `refresh.sh` and `deploy.sh` share one lock (ADR 0028).
+- [ ] `f1-refresh.timer` and `.service` (ADR 0028) installed by `provision.sh` and by the deploy when they change; `refresh.sh` and `deploy.sh` share one lock (ADR 0028).
 - [ ] **Ask first:** the first `make rebuild` on the server, timed, recorded in the devlog.
 
 Verification: the timer is listed as active; the rebuild exits 0; a race of each season replays, simulates and is answered by the assistant on the live address. Size M. Depends on T4, T11.
@@ -155,13 +156,13 @@ Verification: `make check`. Size S. Depends on T1 to T14.
 
 ## Before the first deploy
 
-- The author creates the Hetzner and Grafana Cloud accounts, asks Jael for the DNS record, and adds the secrets in GitHub. Each is asked for in its task.
+- The author creates the DigitalOcean and Grafana Cloud accounts, asks Jael for the DNS record, and adds the secrets in GitHub. Each is asked for in its task.
 
 ## Risks
 
 | Risk | Impact | Mitigation |
 |---|---|---|
-| The CX23 is out of stock in Germany | Medium: no host | Another EU provider with 4 GB under the budget, recorded in ADR 0026 |
+| The 2 GB host runs out of memory under a rebuild or real traffic | Medium: OOM kill, a restart | 2 GB of swap; the rebuild measured in T14; a resize to 4 GB |
 | Real traffic or a refresh pushes a service past its cap | Medium: OOM kill, a restart | Memory alerts per container (T13); the 8 GB plan, measured first |
 | More data shapes break the pipeline after 2026 | Medium: a refresh fails | The refresh stops loud at the step and session (T4, T13); fixes go through the same tests as T1 and T2 |
 | The synthetic check's free quota does not allow a 5-minute alert | Low | Read when the account is made; the check runs less often or from one probe |
