@@ -1,0 +1,88 @@
+name: Deploy
+
+# A commit on main whose whole CI run passed goes to the server (ADR 0026). CI's stack job has
+# published its images by then; this job writes .env and copies the commit's infra/ over SSH, then
+# runs infra/server/release.sh, which deploys, smoke tests and rolls back. A failed run is the
+# alert: GitHub mails the author.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+# One deploy at a time, never cancelled halfway; a newer commit waits for the one running. CI on
+# main cancels an older run when a newer push arrives, so an older commit is not deployed after it.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # A push, not a pull request: the branches filter matches a fork's branch named main too.
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The environment holds the secrets and variables below; only this job can read them.
+    environment:
+      name: production
+      url: https://${{ vars.SITE_ADDRESS }}
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha }}
+      SITE_ADDRESS: ${{ vars.SITE_ADDRESS }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      # The host key is pinned: a server that answers with another key is refused, not trusted.
+      - name: The deploy key and the server's host key
+        env:
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install --directory --mode 0700 ~/.ssh
+          (umask 077 && printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key)
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          cat > ~/.ssh/config << EOF
+          Host server
+            HostName $DEPLOY_HOST
+            User deploy
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            BatchMode yes
+          EOF
+      # The commit's .env.example with the server's values in place of its own. Written whole on
+      # every deploy, so the repository and GitHub hold everything the server reads.
+      - name: The server's .env
+        env:
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          MONGO_ROOT_PASSWORD: ${{ secrets.MONGO_ROOT_PASSWORD }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          VOYAGE_API_KEY: ${{ secrets.VOYAGE_API_KEY }}
+          ASSISTANT_ENABLED: ${{ vars.ASSISTANT_ENABLED }}
+        run: |
+          overrides="POSTGRES_PASSWORD MONGO_ROOT_PASSWORD ANTHROPIC_API_KEY VOYAGE_API_KEY ASSISTANT_ENABLED SITE_ADDRESS"
+          for name in $overrides; do
+            test -n "$(printenv "$name")" || { echo "::error::$name is not set in the production environment"; exit 1; }
+          done
+          {
+            grep --invert-match --extended-regexp "^($(echo "$overrides" | tr ' ' '|'))=" .env.example
+            for name in $overrides; do
+              printf '%s=%s\n' "$name" "$(printenv "$name")"
+            done
+          } | ssh server 'umask 077 && cat > /srv/f1/.env.tmp && mv /srv/f1/.env.tmp /srv/f1/.env'
+      # A commit's infra/ never changes, so a re-run keeps the release the stack is running from.
+      # It is extracted aside and moved into place whole, so a dropped connection leaves no half.
+      - name: The commit's infra/ in its own release directory
+        run: |
+          # shellcheck disable=SC2029 # SHA is expanded here on purpose
+          git archive --format=tar HEAD infra \
+            | ssh server "set -e; cd /srv/f1; if [ ! -d releases/$SHA ]; then rm -rf releases/.incoming; mkdir -p releases/.incoming; tar -x -C releases/.incoming; mv releases/.incoming releases/$SHA; else cat > /dev/null; fi"
+      - name: Deploy, smoke test, roll back
+        run: |
+          # shellcheck disable=SC2029 # SHA and SITE_ADDRESS are expanded here on purpose
+          ssh server sh "/srv/f1/releases/$SHA/infra/server/release.sh" /srv/f1 "$SHA" "https://$SITE_ADDRESS"
