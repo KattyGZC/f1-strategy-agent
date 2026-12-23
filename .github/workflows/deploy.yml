@@ -37,6 +37,8 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
       # The host key is pinned: a server that answers with another key is refused, not trusted.
+      # A secret pasted on Windows carries CRLF line endings, and OpenSSH cannot read a private key
+      # with them ("error in libcrypto"), so carriage returns are removed before the key is used.
       - name: The deploy key and the server's host key
         env:
           DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
@@ -44,8 +46,10 @@ jobs:
           DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
         run: |
           install --directory --mode 0700 ~/.ssh
-          (umask 077 && printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key)
-          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          (umask 077 && printf '%s\n' "$DEPLOY_SSH_KEY" | tr -d '\r' > ~/.ssh/deploy_key)
+          ssh-keygen -y -f ~/.ssh/deploy_key > /dev/null \
+            || { echo "::error::DEPLOY_SSH_KEY is not a private key OpenSSH can read"; exit 1; }
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
           cat > ~/.ssh/config << EOF
           Host server
             HostName $DEPLOY_HOST
