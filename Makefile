@@ -23,13 +23,13 @@ CLI := $(COMPOSE) run $(RUN_BUILD) --rm backend python -m f1_strategy.adapters.c
 MIGRATE := $(COMPOSE) run $(RUN_BUILD) --rm backend python -m f1_strategy.adapters.migrate
 FIRST_SEASON := 2023
 
-.PHONY: install check compose-check fast-check backend-static backend-check frontend-static frontend-check mutation edge-check assistant-eval openapi openapi-check format up down push deploy-check logs migrate ingest ingest-telemetry ingest-rules embed transform calibrate refresh rebuild
+.PHONY: install check compose-check fast-check backend-static backend-check frontend-static frontend-check mutation edge-check assistant-eval openapi openapi-check format up down push deploy-check release-check logs migrate ingest ingest-telemetry ingest-rules embed transform calibrate refresh rebuild
 
 install:
 	cd backend && uv sync --locked
 	cd frontend && npm ci
 
-check: backend-check frontend-check openapi-check compose-check
+check: backend-check frontend-check openapi-check compose-check release-check
 
 fast-check: backend-static frontend-static
 
@@ -96,6 +96,10 @@ up:
 
 down:
 	$(COMPOSE) down
+
+# infra/server/release.sh's endings, in a scratch directory, with a stand-in for deploy.sh.
+release-check:
+	sh infra/release-check.sh
 
 # deploy.sh's three endings against this machine's production stack: a failed first deploy, a good
 # one, and a failed one rolled back (ADR 0026). The deploy itself runs only from GitHub Actions.

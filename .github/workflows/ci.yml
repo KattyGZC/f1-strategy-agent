@@ -143,6 +143,7 @@ jobs:
       - run: make down
       # The production stack, with images built here under this commit's names; Caddy is the edge.
       - run: make compose-check
+      - run: make release-check
       - run: make up STACK=prod
       - name: The backend names the commit it was built from
         run: test "$(curl --fail --silent http://localhost/api/health | jq -r .image_sha)" = "$(git rev-parse HEAD)"
