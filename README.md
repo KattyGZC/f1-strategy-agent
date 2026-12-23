@@ -119,12 +119,25 @@ Production runs on one DigitalOcean Droplet (Basic, 1 vCPU, 2 GB) in New York ([
    It creates the `ops` user, with your key and sudo, and the `deploy` user, with the deploy's key and Docker; then it turns off root login and password SSH, so from then on you log in as `ops`. It installs Docker Engine with the compose plugin, applies security upgrades (Ubuntu's and Docker's) by itself and reboots for them at 04:00 UTC, and adds a 2 GB swap file and a host firewall (`ufw`: 22, 80 and 443, IPv4 and IPv6). It stops, naming the cause, on a host that is not Ubuntu 24.04 on its 6.8 kernel, which mongod 8 needs. Run it again as `ops` with `sudo` after changing it; a run on a host that already matches changes nothing.
 4. Create a Cloud Firewall (Networking > Firewalls) with inbound SSH, HTTP and HTTPS from all IPv4 and IPv6 and the default outbound rules, applied to the Droplet's tag. It is stateful, so replies to the host's own connections need no rule.
 5. Ask Jael for the DNS record of the subdomain, an `A` to the Droplet's IPv4.
+6. Create the `production` environment in the repository's settings (Environments), allowed to deploy from `main` only, with these secrets and variables. Only the deploy job reads them.
+
+   | Name | Kind | Value |
+   |---|---|---|
+   | `DEPLOY_SSH_KEY` | secret | the deploy key's private half, in OpenSSH format |
+   | `DEPLOY_KNOWN_HOSTS` | secret | the server's host key line, from `ssh-keyscan -t ed25519 <address>`; check its fingerprint against the one your first login accepted |
+   | `POSTGRES_PASSWORD`, `MONGO_ROOT_PASSWORD` | secret | letters and digits only; the databases keep the password of their first start |
+   | `ANTHROPIC_API_KEY`, `VOYAGE_API_KEY` | secret | the assistant's and the embeddings' keys |
+   | `DEPLOY_HOST` | variable | the Droplet's IPv4 |
+   | `SITE_ADDRESS` | variable | the subdomain, which turns on HTTPS |
+   | `ASSISTANT_ENABLED` | variable | `true` or `false` |
+
+From then on every commit on `main` whose CI passes is deployed by `.github/workflows/deploy.yml`: it extracts the commit's `infra/` into `/srv/f1/releases/<sha>`, writes `/srv/f1/.env` from the commit's `.env.example` with the values above, and runs `infra/server/release.sh`, which runs `infra/deploy.sh` (migrations, start, smoke test through the public address, rollback) and keeps the releases of the deployed commit and the one before it. A deploy that fails, or rolls back, fails the workflow, and GitHub mails the author. To apply a changed secret or variable, re-run the last deploy in Actions.
 
 ## Develop
 
 ```sh
 make install    # backend and frontend dependencies
-make check      # lint, format, types, layer rules, tests with coverage, build, API contract, production compose file
+make check      # lint, format, types, layer rules, tests with coverage, build, API contract, production compose file, the release script
 make fast-check # the static half of make check, in about a minute; Claude Code runs it before a commit
 make mutation   # mutation testing of the domain in a Linux container; fails if a mutant survives
 make assistant-eval # the 21 golden questions against the real model, through a running stack with the assistant on; about 1 USD a run, ONLY=<id> for one
@@ -132,6 +145,7 @@ make compose-check # the production compose file publishes only Caddy, and caps 
 make edge-check # against a running stack (STACK=prod: the production stack, behind Caddy): request ids, error shape, limits, headers, caching, fonts, the answers' stream and whose X-Forwarded-For is believed, at nginx
 make push       # STACK=prod only: this commit's backend and frontend images to GitHub Container Registry; CI runs it on every commit to main
 make deploy-check # STACK=prod only, on a running production stack: infra/deploy.sh fails a first deploy, deploys this commit keeping only the previous commit's images, then rolls a failing one back
+make release-check # infra/server/release.sh keeps the deployed and the previous release, keeps every one when a deploy fails, and fails on a commit it has no release of
 make format     # apply the formatters
 make openapi    # regenerate the frontend API client after changing an endpoint
 ```

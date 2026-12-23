@@ -62,6 +62,7 @@ Entries are written with the `devlog` skill (`.claude/skills/devlog/`) at the en
 | 2026-12-22 | [04. Phase 7 T9: the deploy script and its rollback](2026-12-22-04-deploy-script.md) |
 | 2026-12-23 | [01. Phase 7 T10: the server](2026-12-23-01-the-server.md) |
 | 2026-12-23 | [02. The runner's port 443](2026-12-23-02-runner-port-443.md) |
+| 2026-12-23 | [03. Phase 7 T11: deploy on merge](2026-12-23-03-deploy-on-merge.md) |
 
 ## Template
 

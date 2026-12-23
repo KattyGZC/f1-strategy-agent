@@ -119,12 +119,25 @@ Producción corre en un Droplet de DigitalOcean (Basic, 1 vCPU, 2 GB) en Nueva Y
    Crea el usuario `ops`, con tu clave y sudo, y el usuario `deploy`, con la clave del deploy y Docker; después apaga el login de root y el SSH con contraseña, así que desde entonces entras como `ops`. Instala Docker Engine con el plugin de compose, aplica por sí mismo las actualizaciones de seguridad (las de Ubuntu y las de Docker) y reinicia por ellas a las 04:00 UTC, y agrega un archivo de swap de 2 GB y un firewall del host (`ufw`: 22, 80 y 443, IPv4 e IPv6). Se detiene, diciendo la causa, en un host que no sea Ubuntu 24.04 con su kernel 6.8, el que mongod 8 necesita. Córrelo otra vez como `ops` con `sudo` después de cambiarlo; en un host que ya coincide, no cambia nada.
 4. Crea un Cloud Firewall (Networking > Firewalls) con entrada SSH, HTTP y HTTPS desde todo IPv4 e IPv6 y las reglas de salida por defecto, aplicado a la etiqueta del Droplet. Es stateful, así que las respuestas a las conexiones del propio host no necesitan regla.
 5. Pide a Jael el registro DNS del subdominio, un `A` a la IPv4 del Droplet.
+6. Crea el entorno `production` en la configuración del repositorio (Environments), que solo despliegue desde `main`, con estos secretos y variables. Solo el job de deploy los lee.
+
+   | Nombre | Tipo | Valor |
+   |---|---|---|
+   | `DEPLOY_SSH_KEY` | secreto | la mitad privada de la clave del deploy, en formato OpenSSH |
+   | `DEPLOY_KNOWN_HOSTS` | secreto | la línea de la host key del servidor, de `ssh-keyscan -t ed25519 <dirección>`; compara su huella con la que aceptó tu primer login |
+   | `POSTGRES_PASSWORD`, `MONGO_ROOT_PASSWORD` | secreto | solo letras y dígitos; las bases guardan la contraseña de su primer arranque |
+   | `ANTHROPIC_API_KEY`, `VOYAGE_API_KEY` | secreto | las claves del asistente y de los embeddings |
+   | `DEPLOY_HOST` | variable | la IPv4 del Droplet |
+   | `SITE_ADDRESS` | variable | el subdominio, que enciende HTTPS |
+   | `ASSISTANT_ENABLED` | variable | `true` o `false` |
+
+Desde entonces cada commit en `main` cuyo CI pasa lo despliega `.github/workflows/deploy.yml`: extrae el `infra/` del commit en `/srv/f1/releases/<sha>`, escribe `/srv/f1/.env` a partir del `.env.example` del commit con los valores de arriba y corre `infra/server/release.sh`, que corre `infra/deploy.sh` (migraciones, arranque, smoke test por la dirección pública, rollback) y conserva las releases del commit desplegado y del anterior. Un deploy que falla, o que hace rollback, hace fallar el workflow, y GitHub le manda un correo a la autora. Para aplicar un secreto o una variable que cambió, vuelve a correr el último deploy en Actions.
 
 ## Desarrollo
 
 ```sh
 make install    # dependencias del backend y del frontend
-make check      # lint, formato, tipos, reglas de capas, tests con cobertura, build, contrato de la API, compose de producción
+make check      # lint, formato, tipos, reglas de capas, tests con cobertura, build, contrato de la API, compose de producción, el script de release
 make fast-check # la mitad estática de make check, en un minuto; Claude Code la corre antes de un commit
 make mutation   # pruebas de mutación del dominio en un contenedor Linux; falla si sobrevive un mutante
 make assistant-eval # las 21 preguntas golden contra el modelo real, a través de un stack en marcha con el asistente encendido; cerca de 1 USD por corrida, ONLY=<id> para una sola
@@ -132,6 +145,7 @@ make compose-check # el compose de producción solo publica Caddy, y limita y re
 make edge-check # contra un stack en marcha (STACK=prod: el stack de producción, detrás de Caddy): ids de petición, forma de los errores, límites, cabeceras, caché, fuentes, el stream de las respuestas y de quién se cree X-Forwarded-For, en nginx
 make push       # solo STACK=prod: las imágenes del backend y del frontend de este commit a GitHub Container Registry; CI lo corre en cada commit a main
 make deploy-check # solo STACK=prod, con el stack de producción en marcha: infra/deploy.sh falla un primer deploy, despliega este commit conservando solo las imágenes del anterior y revierte uno que falla
+make release-check # infra/server/release.sh conserva la release desplegada y la anterior, las conserva todas cuando un deploy falla, y falla con un commit del que no tiene release
 make format     # aplica los formateadores
 make openapi    # regenera el cliente de la API del frontend tras cambiar un endpoint
 ```
