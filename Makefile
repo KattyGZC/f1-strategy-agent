@@ -58,8 +58,9 @@ mutation:
 	sh infra/mutation.sh "$(CURDIR)/backend"
 
 # The production stack's shape, read from its configuration: no stack runs.
+# EDGE_HOST_IP is emptied so the check reads the server's configuration, also in CI.
 compose-check:
-	IMAGE_SHA=check docker compose --env-file .env.example -f infra/compose.yaml \
+	EDGE_HOST_IP= IMAGE_SHA=check docker compose --env-file .env.example -f infra/compose.yaml \
 		-f infra/compose.prod.yaml config --format json \
 		| docker run --rm -i ghcr.io/jqlang/jq:1.8.1 -r "$$(cat infra/compose-prod.jq)"
 

@@ -43,9 +43,11 @@ services:
     image: caddy:2.10-alpine
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:?}
+    # On every address, IPv4 and IPv6. EDGE_HOST_IP narrows them to one, for CI only: some GitHub
+    # runners hold 127.0.0.2:443, which blocks a bind on every address (actions/runner-images#15496).
     ports:
-      - "80:80"
-      - "443:443"
+      - "${EDGE_HOST_IP:+${EDGE_HOST_IP}:}80:80"
+      - "${EDGE_HOST_IP:+${EDGE_HOST_IP}:}443:443"
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       # The certificates, so a redeploy does not ask Let's Encrypt again.
