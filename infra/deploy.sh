@@ -3,7 +3,8 @@
 # test them through the public address. A smoke test that fails brings the last good commit back
 # and checks it; the exit is non-zero and names both. Pull and migration failures stop before the
 # running stack is touched. Migrations expand before they contract, so the previous images still
-# run on the schema the new ones migrated.
+# run on the schema the new ones migrated. After a good deploy only the images of that commit and
+# the previous one stay on the host, so the disk does not fill one commit at a time.
 #
 # Usage: deploy.sh COMPOSE SHA URL STATE_FILE
 #   COMPOSE     the production stack's compose command, word-split; IMAGE_SHA picks its images
@@ -71,6 +72,23 @@ record_good() {
   mv "$state_file.tmp" "$state_file"
 }
 
+# Removes the backend's and the frontend's images of every commit but the two given, so a rollback
+# still starts from images on the host. It runs under `if`, where set -e does not apply, so every
+# step returns its own failure.
+remove_old_images() {
+  images="$(stack "$1" config --images backend frontend)" || return 1
+  for image in $(echo "$images" | grep ":$1\$"); do
+    repository="${image%:*}"
+    tags="$(docker image ls --filter dangling=false --format '{{.Tag}}' "$repository")" || return 1
+    for tag in $tags; do
+      case "$tag" in
+        "$1" | "$2") ;;
+        *) docker image rm "$repository:$tag" > /dev/null || return 1 ;;
+      esac
+    done
+  done
+}
+
 previous=""
 if [ -f "$state_file" ]; then
   previous="$(cat "$state_file")"
@@ -89,6 +107,10 @@ fi
 if start "$sha" && smoke_test "$sha"; then
   record_good "$sha"
   log "$sha is live"
+  if ! remove_old_images "$sha" "$previous"; then
+    log "$sha is live, but removing the images of older commits failed"
+    exit 1
+  fi
   exit 0
 fi
 

@@ -103,6 +103,23 @@ Each step reads the seasons as of the instant the run started, and the run stops
 
 Turn the assistant on, once a season is transformed and its rules embedded: set `ASSISTANT_ENABLED=true` and an `ANTHROPIC_API_KEY` in `.env`, and run `make up` again. Set a spend limit on the Anthropic workspace as well (25 USD a month here, ADR 0022); the app keeps its own daily and monthly budget below it.
 
+## The server
+
+Production runs on one DigitalOcean Droplet (Basic, 1 vCPU, 2 GB) in New York ([ADR 0026](docs/adr/0026-one-vps-runs-the-compose-stack-deployed-by-sha.md)). A new server is made from the repository:
+
+1. Create the Droplet with Ubuntu 24.04 (LTS) x64 and your own public SSH key, with IPv6 on. DigitalOcean's image logs in as `root`, with that key.
+2. Make the key the deploy logs in with, an Ed25519 key (`ssh-keygen -t ed25519 -C f1-deploy`, or a password manager's SSH key). Its private half goes to GitHub Secrets with the deploy workflow.
+3. Provision the host, with both public keys in files:
+
+   ```sh
+   scp infra/server/provision.sh admin.pub deploy.pub root@<address>:
+   ssh root@<address> sh provision.sh admin.pub deploy.pub
+   ```
+
+   It creates the `ops` user, with your key and sudo, and the `deploy` user, with the deploy's key and Docker; then it turns off root login and password SSH, so from then on you log in as `ops`. It installs Docker Engine with the compose plugin, applies security upgrades (Ubuntu's and Docker's) by itself and reboots for them at 04:00 UTC, and adds a 2 GB swap file and a host firewall (`ufw`: 22, 80 and 443, IPv4 and IPv6). It stops, naming the cause, on a host that is not Ubuntu 24.04 on its 6.8 kernel, which mongod 8 needs. Run it again as `ops` with `sudo` after changing it; a run on a host that already matches changes nothing.
+4. Create a Cloud Firewall (Networking > Firewalls) with inbound SSH, HTTP and HTTPS from all IPv4 and IPv6 and the default outbound rules, applied to the Droplet's tag. It is stateful, so replies to the host's own connections need no rule.
+5. Ask Jael for the DNS record of the subdomain, an `A` to the Droplet's IPv4.
+
 ## Develop
 
 ```sh
@@ -114,7 +131,7 @@ make assistant-eval # the 21 golden questions against the real model, through a 
 make compose-check # the production compose file publishes only Caddy, and caps and restarts every service
 make edge-check # against a running stack (STACK=prod: the production stack, behind Caddy): request ids, error shape, limits, headers, caching, fonts, the answers' stream and whose X-Forwarded-For is believed, at nginx
 make push       # STACK=prod only: this commit's backend and frontend images to GitHub Container Registry; CI runs it on every commit to main
-make deploy-check # STACK=prod only, on a running production stack: infra/deploy.sh fails a first deploy, deploys this commit, then rolls a failing one back
+make deploy-check # STACK=prod only, on a running production stack: infra/deploy.sh fails a first deploy, deploys this commit keeping only the previous commit's images, then rolls a failing one back
 make format     # apply the formatters
 make openapi    # regenerate the frontend API client after changing an endpoint
 ```
