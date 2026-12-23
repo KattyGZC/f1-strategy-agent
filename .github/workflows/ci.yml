@@ -121,6 +121,10 @@ jobs:
     permissions:
       contents: read
       packages: write
+    # Some runners hold 127.0.0.2:443 before the job starts, so Caddy cannot publish 443 on every
+    # address (actions/runner-images#15496); here it publishes on loopback, which the checks use.
+    env:
+      EDGE_HOST_IP: 127.0.0.1
     steps:
       - uses: actions/checkout@v7
       # The containerd image store, as on Docker Desktop and a fresh Docker 29 install. The classic
