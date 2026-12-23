@@ -115,7 +115,7 @@ Verification: a server made from the script, which a second run leaves unchanged
 
 #### T11. Deploy on merge
 
-- [ ] `.github/workflows/deploy.yml`: after CI on `main`, copy the commit's compose files and scripts over SSH with the pinned host key, write `.env` from GitHub Secrets, run `deploy.sh`.
+- [x] `.github/workflows/deploy.yml`: after CI on `main`, copy the commit's compose files and scripts over SSH with the pinned host key, write `.env` from GitHub Secrets, run `deploy.sh`. The whole `infra/` of the commit, into a release directory of its own (ADR 0026, note of 2026-12-23), through `infra/server/release.sh`.
 - [ ] The author adds the secrets in GitHub (application secrets, SSH key, host key).
 
 Verification: a merge reaches the address within 15 minutes and `/api/health` answers its SHA; HTTPS with a valid certificate, HTTP redirected. Size M. Depends on T9, T10.
