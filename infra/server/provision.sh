@@ -3,8 +3,7 @@
 # changes, so a second run changes nothing. It creates the admin and the deploy users with the
 # keys it is given, then turns off root login and password SSH; installs Docker Engine with the
 # compose plugin; applies security upgrades by itself and reboots for them at night; adds a swap
-# file and a host firewall. The provider's network firewall is set in its panel (README, The
-# server).
+# file and a host firewall. The provider's network firewall is set in its panel (docs/server.md).
 #
 # Usage: sh provision.sh ADMIN_KEY_FILE DEPLOY_KEY_FILE, as root
 #   ADMIN_KEY_FILE   the public SSH key of the person who runs the host; it logs in as ops, with sudo
