@@ -28,7 +28,10 @@ Producción corre en un Droplet de DigitalOcean (Basic, 1 vCPU, 2 GB) en Nueva Y
    | `SITE_ADDRESS` | variable | el subdominio, que enciende HTTPS |
    | `ASSISTANT_ENABLED` | variable | `true` o `false` |
    | `GRAFANA_CLOUD_TOKEN` | secreto | un token de una access policy de Grafana Cloud con `logs:write` y `metrics:write` sobre el stack, para Alloy |
-   | `GRAFANA_DASHBOARDS_TOKEN` | secreto | un token de una service account del stack con rol Editor, para los dashboards |
+   | `GRAFANA_DASHBOARDS_TOKEN` | secreto | un token de una service account del stack con rol Editor y el rol fijo "Write via Provisioning API", para los dashboards y las alertas |
+   | `ALERT_EMAIL` | secreto | adónde llegan las alertas |
+   | `GRAFANA_SM_TOKEN` | secreto | un token de acceso de Synthetic Monitoring (Testing and synthetics > Synthetics > Configuration > Access tokens, después de inicializar la app una vez) |
+   | `GRAFANA_SM_URL` | variable | la dirección del backend de Synthetic Monitoring, de la página Configuration de la misma app, con `https://` |
    | `GRAFANA_LOKI_URL`, `GRAFANA_LOKI_USER` | variable | la URL de push de Loki del stack (`.../loki/api/v1/push`) y su user id, de los detalles del stack en el portal de Grafana Cloud |
    | `GRAFANA_PROM_URL`, `GRAFANA_PROM_USER` | variable | la URL de remote write de Prometheus del stack (`.../api/prom/push`) y su user id, de la misma página |
    | `GRAFANA_URL` | variable | la dirección del stack, como `https://<stack>.grafana.net` |

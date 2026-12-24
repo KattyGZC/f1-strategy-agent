@@ -134,14 +134,15 @@ Verification: a request id found in Grafana Cloud end to end; every panel shows 
 
 #### T13. Alerts by email and the uptime check
 
-- [ ] The synthetic check of `/api/health/ready`, at the frequency the free quota allows within 5 minutes.
-- [ ] Rules: site down or not ready, host memory or disk, refresh failed or missing for 8 days, a session waiting past the limit.
+- [x] The synthetic check of `/api/health/ready`, at the frequency the free quota allows within 5 minutes: every minute from Ohio and North Virginia, about 86k of the 100k executions a month.
+- [x] Rules: site down or not ready, host memory or disk. The refresh's two rules (failed or missing for 8 days, a session waiting past the limit) move to T14, which creates the timer they watch and the lines they read (decided with the author on 2026-12-24).
 
 Verification: stopping the backend on the server mails the author within 5 minutes; starting it again resolves the alert. Size S. Depends on T12.
 
 #### T14. The weekly timer and the first full load
 
 - [ ] `f1-refresh.timer` and `.service` (ADR 0028) installed by `provision.sh` and by the deploy when they change; `refresh.sh` and `deploy.sh` share one lock (ADR 0028).
+- [ ] The refresh's alert rules, moved from T13: refresh failed or missing for 8 days, a session waiting past the limit.
 - [ ] **Ask first:** the first `make rebuild` on the server, timed, recorded in the devlog.
 
 Verification: the timer is listed as active; the rebuild exits 0; a race of each season replays, simulates and is answered by the assistant on the live address. Size M. Depends on T4, T11.
