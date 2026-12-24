@@ -58,6 +58,15 @@ loki.relabel "journal" {
     source_labels = ["__journal__systemd_unit"]
     target_label  = "unit"
   }
+
+  // Every SSH login is a unit of its own, session-<n>.scope, and each deploy opens several; one
+  // value for all of them keeps the label a closed set.
+  rule {
+    source_labels = ["unit"]
+    regex         = "session-[0-9]+\\.scope"
+    target_label  = "unit"
+    replacement   = "session.scope"
+  }
 }
 
 loki.source.journal "host" {
