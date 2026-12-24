@@ -68,8 +68,15 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           VOYAGE_API_KEY: ${{ secrets.VOYAGE_API_KEY }}
           ASSISTANT_ENABLED: ${{ vars.ASSISTANT_ENABLED }}
+          # Alloy runs on the server only (ADR 0030).
+          COMPOSE_PROFILES: observability
+          GRAFANA_LOKI_URL: ${{ vars.GRAFANA_LOKI_URL }}
+          GRAFANA_LOKI_USER: ${{ vars.GRAFANA_LOKI_USER }}
+          GRAFANA_PROM_URL: ${{ vars.GRAFANA_PROM_URL }}
+          GRAFANA_PROM_USER: ${{ vars.GRAFANA_PROM_USER }}
+          GRAFANA_CLOUD_TOKEN: ${{ secrets.GRAFANA_CLOUD_TOKEN }}
         run: |
-          overrides="POSTGRES_PASSWORD MONGO_ROOT_PASSWORD ANTHROPIC_API_KEY VOYAGE_API_KEY ASSISTANT_ENABLED SITE_ADDRESS"
+          overrides="POSTGRES_PASSWORD MONGO_ROOT_PASSWORD ANTHROPIC_API_KEY VOYAGE_API_KEY ASSISTANT_ENABLED SITE_ADDRESS COMPOSE_PROFILES GRAFANA_LOKI_URL GRAFANA_LOKI_USER GRAFANA_PROM_URL GRAFANA_PROM_USER GRAFANA_CLOUD_TOKEN"
           for name in $overrides; do
             test -n "$(printenv "$name")" || { echo "::error::$name is not set in the production environment"; exit 1; }
           done

@@ -62,6 +62,41 @@ services:
       frontend:
         condition: service_healthy
 
+  # Ships the host's logs and metrics to Grafana Cloud (ADR 0030). Only where its profile is on,
+  # which the deploy sets on the server, since only the server has an account to send to.
+  alloy:
+    <<: *production
+    image: grafana/alloy:v1.23.0
+    profiles: [observability]
+    command: run --storage.path=/var/lib/alloy/data /etc/alloy/config.alloy
+    environment:
+      GRAFANA_LOKI_URL: ${GRAFANA_LOKI_URL:-}
+      GRAFANA_LOKI_USER: ${GRAFANA_LOKI_USER:-}
+      GRAFANA_PROM_URL: ${GRAFANA_PROM_URL:-}
+      GRAFANA_PROM_USER: ${GRAFANA_PROM_USER:-}
+      GRAFANA_CLOUD_TOKEN: ${GRAFANA_CLOUD_TOKEN:-}
+    volumes:
+      - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
+      # The containers' logs and metrics come through Docker's API. Read-only is the file, not the
+      # API: whoever holds the socket controls Docker, so Alloy publishes no port.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      # cAdvisor reads each container's metadata from containerd, below Docker.
+      - /run/containerd/containerd.sock:/run/containerd/containerd.sock:ro
+      - /var/log/journal:/var/log/journal:ro
+      - /run/log/journal:/run/log/journal:ro
+      - /etc/machine-id:/etc/machine-id:ro
+      - /proc:/host/proc:ro
+      - /sys:/sys:ro
+      - /:/host/root:ro
+      - /var/lib/docker:/var/lib/docker:ro
+      - /dev/disk:/dev/disk:ro
+      # Where it keeps its place in each log, so a restart neither repeats nor skips lines.
+      - alloy-data:/var/lib/alloy/data
+    # With cgroup v2 a container sees only its own cgroup; the host's shows every container's.
+    cgroup: host
+    mem_limit: 256m
+
 volumes:
   caddy-data:
   caddy-config:
+  alloy-data:
