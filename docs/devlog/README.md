@@ -64,6 +64,7 @@ Entries are written with the `devlog` skill (`.claude/skills/devlog/`) at the en
 | 2026-12-23 | [02. The runner's port 443](2026-12-23-02-runner-port-443.md) |
 | 2026-12-23 | [03. Phase 7 T11: deploy on merge](2026-12-23-03-deploy-on-merge.md) |
 | 2026-12-23 | [04. The deploy key's line endings](2026-12-23-04-deploy-key-line-endings.md) |
+| 2026-12-23 | [05. The first deploy's TLS failure](2026-12-23-05-first-deploy-tls-failure.md) |
 
 ## Template
 

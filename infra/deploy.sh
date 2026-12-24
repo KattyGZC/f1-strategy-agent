@@ -1,10 +1,12 @@
 #!/usr/bin/env sh
 # The release step (ADR 0026): pull a commit's images, run the migrations, start them and smoke
 # test them through the public address. A smoke test that fails brings the last good commit back
-# and checks it; the exit is non-zero and names both. Pull and migration failures stop before the
-# running stack is touched. Migrations expand before they contract, so the previous images still
-# run on the schema the new ones migrated. After a good deploy only the images of that commit and
-# the previous one stay on the host, so the disk does not fill one commit at a time.
+# and checks it; the exit is non-zero and names both. Before it stops or replaces a commit that
+# failed, it prints the last log lines of that commit's edge and app, so the job's log holds the
+# cause. Pull and migration failures stop before the running stack is touched. Migrations expand
+# before they contract, so the previous images still run on the schema the new ones migrated.
+# After a good deploy only the images of that commit and the previous one stay on the host, so the
+# disk does not fill one commit at a time.
 #
 # Usage: deploy.sh COMPOSE SHA URL STATE_FILE
 #   COMPOSE     the production stack's compose command, word-split; IMAGE_SHA picks its images
@@ -22,6 +24,8 @@ state_file="$4"
 smoke_attempts=20
 smoke_interval_s=3
 wait_timeout_s=180
+# Enough for Caddy's certificate attempts and a backend's traceback.
+failure_log_lines=60
 
 log() {
   echo "deploy: $*"
@@ -64,6 +68,13 @@ smoke_test() {
   done
   log "smoke test: $url/api/health never answered"
   return 1
+}
+
+# The containers are removed or replaced right after, and their logs with them.
+print_failure_logs() {
+  log "the last $failure_log_lines log lines of $1's edge and app:"
+  stack "$1" logs --no-color --tail "$failure_log_lines" caddy frontend backend \
+    || log "reading the logs of $1 failed"
 }
 
 record_good() {
@@ -113,6 +124,8 @@ if start "$sha" && smoke_test "$sha"; then
   fi
   exit 0
 fi
+
+print_failure_logs "$sha"
 
 if [ -z "$previous" ]; then
   stack "$sha" down
