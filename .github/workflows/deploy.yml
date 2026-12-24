@@ -97,3 +97,10 @@ jobs:
         run: |
           # shellcheck disable=SC2029 # SHA and SITE_ADDRESS are expanded here on purpose
           ssh server sh "/srv/f1/releases/$SHA/infra/server/release.sh" /srv/f1 "$SHA" "https://$SITE_ADDRESS"
+      # After the deploy, so a stack that Grafana cannot reach still ships; a failure here fails
+      # the workflow and leaves the deployed commit running.
+      - name: The dashboards
+        env:
+          GRAFANA_URL: ${{ vars.GRAFANA_URL }}
+          GRAFANA_DASHBOARDS_TOKEN: ${{ secrets.GRAFANA_DASHBOARDS_TOKEN }}
+        run: make grafana-apply
