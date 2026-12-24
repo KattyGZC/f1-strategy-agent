@@ -98,9 +98,16 @@ jobs:
           # shellcheck disable=SC2029 # SHA and SITE_ADDRESS are expanded here on purpose
           ssh server sh "/srv/f1/releases/$SHA/infra/server/release.sh" /srv/f1 "$SHA" "https://$SITE_ADDRESS"
       # After the deploy, so a stack that Grafana cannot reach still ships; a failure here fails
-      # the workflow and leaves the deployed commit running.
-      - name: The dashboards
+      # the workflow and leaves the deployed commit running. The checks go first: the site-down rule
+      # alerts on no data, and a check created after it would leave it a minute without any.
+      - name: The synthetic checks
+        env:
+          GRAFANA_SM_URL: ${{ vars.GRAFANA_SM_URL }}
+          GRAFANA_SM_TOKEN: ${{ secrets.GRAFANA_SM_TOKEN }}
+        run: make synthetic-apply
+      - name: The dashboards and the alerting
         env:
           GRAFANA_URL: ${{ vars.GRAFANA_URL }}
           GRAFANA_DASHBOARDS_TOKEN: ${{ secrets.GRAFANA_DASHBOARDS_TOKEN }}
+          ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
         run: make grafana-apply
