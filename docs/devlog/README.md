@@ -66,6 +66,7 @@ Entries are written with the `devlog` skill (`.claude/skills/devlog/`) at the en
 | 2026-12-23 | [04. The deploy key's line endings](2026-12-23-04-deploy-key-line-endings.md) |
 | 2026-12-23 | [05. The first deploy's TLS failure](2026-12-23-05-first-deploy-tls-failure.md) |
 | 2026-12-23 | [06. Checkpoint C: live by a merge](2026-12-23-06-checkpoint-c.md) |
+| 2026-12-24 | [01. The README, rewritten for a reader](2026-12-24-01-readme-rewrite.md) |
 
 ## Template
 
