@@ -115,3 +115,7 @@ Agrega `STACK=prod` para correr un target contra el stack de producción en loca
 ## Cómo se construye
 
 El proyecto se está reconstruyendo por fases con un agente de IA de programación. [AGENTS.md](AGENTS.md) tiene el estándar que siguen la autora y el agente y el estado de cada fase, [docs/adr/](docs/adr/README.md) las decisiones, y [docs/devlog/](docs/devlog/README.md) una entrada por sesión de trabajo: qué se pidió, qué propuso el agente, dónde se le corrigió y cómo se verificó cada resultado.
+
+## Licencia
+
+[MIT](LICENSE).

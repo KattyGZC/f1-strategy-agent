@@ -115,3 +115,7 @@ Add `STACK=prod` to run a target against the production stack locally. The rules
 ## How it is built
 
 The project is being rebuilt in phases with an AI coding agent. [AGENTS.md](AGENTS.md) holds the standard the author and the agent follow and the status of each phase, [docs/adr/](docs/adr/README.md) the decisions, and [docs/devlog/](docs/devlog/README.md) one entry per working session: what was asked, what the agent proposed, where it was corrected, and how each result was verified.
+
+## License
+
+[MIT](LICENSE).
