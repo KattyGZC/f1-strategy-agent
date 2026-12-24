@@ -1,7 +1,7 @@
 {
   "uid": "f1-production",
   "title": "F1 Strategy: production",
-  "description": "The live host, from the lines the backend writes (ADR 0016, ADR 0022) and Alloy's host and container metrics (ADR 0030). Kept in infra/grafana/dashboards/ and applied by the deploy: an edit made here is overwritten.",
+  "description": "The live host, from the lines the backend writes (ADR 0016, ADR 0022) and Alloy's host and container metrics (ADR 0030). Kept in infra/grafana/dashboards/ and applied by the deploy: an edit made here is overwritten. A Grafana Cloud stack has several Loki and Prometheus data sources (alert history, usage); the variables pick its logs and its metrics by name.",
   "tags": ["f1-strategy"],
   "timezone": "utc",
   "schemaVersion": 39,
@@ -9,8 +9,8 @@
   "time": { "from": "now-24h", "to": "now" },
   "templating": {
     "list": [
-      { "name": "logs", "label": "Logs", "type": "datasource", "query": "loki" },
-      { "name": "metrics", "label": "Metrics", "type": "datasource", "query": "prometheus" },
+      { "name": "logs", "label": "Logs", "type": "datasource", "query": "loki", "regex": "/-logs$/" },
+      { "name": "metrics", "label": "Metrics", "type": "datasource", "query": "prometheus", "regex": "/-prom$/" },
       {
         "name": "request_id",
         "label": "Request id",
@@ -45,7 +45,7 @@
       "description": "The share of API requests answered with a 5xx.",
       "gridPos": { "x": 8, "y": 0, "w": 8, "h": 8 },
       "datasource": { "type": "loki", "uid": "${logs}" },
-      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0 }, "overrides": [] },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "custom": { "axisSoftMax": 0.05 } }, "overrides": [] },
       "targets": [
         {
           "refId": "A",
