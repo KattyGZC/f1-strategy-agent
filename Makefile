@@ -23,7 +23,7 @@ CLI := $(COMPOSE) run $(RUN_BUILD) --rm backend python -m f1_strategy.adapters.c
 MIGRATE := $(COMPOSE) run $(RUN_BUILD) --rm backend python -m f1_strategy.adapters.migrate
 FIRST_SEASON := 2023
 
-.PHONY: install check compose-check alloy-check grafana-check grafana-apply fast-check backend-static backend-check frontend-static frontend-check mutation edge-check assistant-eval openapi openapi-check format up down push deploy-check release-check logs migrate ingest ingest-telemetry ingest-rules embed transform calibrate refresh rebuild
+.PHONY: install check compose-check alloy-check grafana-check grafana-apply synthetic-apply fast-check backend-static backend-check frontend-static frontend-check mutation edge-check assistant-eval openapi openapi-check format up down push deploy-check release-check logs migrate ingest ingest-telemetry ingest-rules embed transform calibrate refresh rebuild
 
 install:
 	cd backend && uv sync --locked
@@ -73,10 +73,16 @@ alloy-check:
 grafana-check:
 	sh infra/grafana/grafana-check.sh
 
-# The dashboards of infra/grafana/dashboards/ to the stack at GRAFANA_URL, with the service
-# account token in GRAFANA_DASHBOARDS_TOKEN. The deploy runs it after a good deploy.
+# The dashboards and the alerting of infra/grafana/ to the stack at GRAFANA_URL, with the service
+# account token in GRAFANA_DASHBOARDS_TOKEN and the alerts' address in ALERT_EMAIL. The deploy runs
+# it after a good deploy.
 grafana-apply:
 	sh infra/grafana/apply.sh "$(GRAFANA_URL)"
+
+# The synthetic checks of infra/grafana/checks/ to Synthetic Monitoring at GRAFANA_SM_URL, with its
+# access token in GRAFANA_SM_TOKEN; needs jq. The deploy runs it before the alerting.
+synthetic-apply:
+	sh infra/grafana/apply-checks.sh "$(GRAFANA_SM_URL)"
 
 edge-check:
 	sh infra/edge-check.sh $(EDGE_URL) "$(COMPOSE) logs --no-log-prefix backend" \
