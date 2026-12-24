@@ -88,7 +88,7 @@ Pon `ASSISTANT_ENABLED=true` y una `ANTHROPIC_API_KEY` en `.env`, y corre `make 
 
 ## Producción
 
-Un servidor de DigitalOcean corre el mismo stack de compose con un override de producción: imágenes por SHA, límites de memoria y Caddy como único servicio publicado. Cada commit en `main` cuyo CI pasa lo despliega [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml): copia el `infra/` del commit al servidor, escribe el `.env` desde GitHub Secrets, migra, arranca el stack y corre el smoke test; un fallo hace rollback y hace fallar el workflow. Después aplica los dashboards. En el servidor, Alloy envía a Grafana Cloud los logs de cada contenedor, el journal, y la memoria y CPU del host y de los contenedores; ahí un dashboard muestra la tasa de peticiones, los errores del servidor, la latencia, el gasto diario del asistente y la memoria por contenedor, y encuentra cada línea de una petición por su id ([ADR 0030](docs/adr/0030-grafana-cloud-watches-the-host-and-mails-the-author.md)). Cómo construir un servidor nuevo y qué secretos necesita: [docs/server.es.md](docs/server.es.md).
+Un servidor de DigitalOcean corre el mismo stack de compose con un override de producción: imágenes por SHA, límites de memoria y Caddy como único servicio publicado. Cada commit en `main` cuyo CI pasa lo despliega [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml): copia el `infra/` del commit al servidor, escribe el `.env` desde GitHub Secrets, migra, arranca el stack y corre el smoke test; un fallo hace rollback y hace fallar el workflow. Después aplica los dashboards, las alertas y el chequeo de disponibilidad. En el servidor, Alloy envía a Grafana Cloud los logs de cada contenedor, el journal, y la memoria y CPU del host y de los contenedores; ahí un dashboard muestra la tasa de peticiones, los errores del servidor, la latencia, el gasto diario del asistente y la memoria por contenedor, y encuentra cada línea de una petición por su id. Un chequeo sintético pide `/api/health/ready` cada minuto desde dos sondas, y sale un correo cuando el sitio está caído o no listo, o al host le falta memoria o disco ([ADR 0030](docs/adr/0030-grafana-cloud-watches-the-host-and-mails-the-author.md)). Cómo construir un servidor nuevo y qué secretos necesita: [docs/server.es.md](docs/server.es.md).
 
 ## Desarrollo
 
@@ -109,8 +109,9 @@ make check   # lint, formato, tipos, reglas de capas, tests con cobertura, build
 | `make deploy-check` | `infra/deploy.sh` contra un stack de producción local: primer deploy, deploy, rollback |
 | `make release-check` | `infra/server/release.sh` conserva las releases correctas y falla con una que no existe |
 | `make alloy-check` | La configuración de Alloy se lee y usa solo argumentos que sus componentes tienen |
-| `make grafana-check` | Los dashboards se aplican, y se vuelven a aplicar, en un Grafana desechable |
-| `make grafana-apply` | Los dashboards al stack de `GRAFANA_URL`; lo corre el deploy |
+| `make grafana-check` | Los dashboards y las alertas se aplican, y se vuelven a aplicar, en un Grafana desechable |
+| `make grafana-apply` | Los dashboards y las alertas al stack de `GRAFANA_URL`; lo corre el deploy |
+| `make synthetic-apply` | El chequeo de disponibilidad a Synthetic Monitoring en `GRAFANA_SM_URL`; lo corre el deploy |
 | `make push` | Las imágenes de este commit a GitHub Container Registry; CI lo corre en `main` |
 
 Agrega `STACK=prod` para correr un target contra el stack de producción en local. Las reglas que sigue el código están en [AGENTS.md](AGENTS.md).

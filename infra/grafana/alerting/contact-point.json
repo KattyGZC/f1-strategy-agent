@@ -1,0 +1,7 @@
+{
+  "uid": "fanf1-email",
+  "name": "fanf1 email",
+  "type": "email",
+  "settings": { "addresses": "${ALERT_EMAIL}" },
+  "disableResolveMessage": false
+}
