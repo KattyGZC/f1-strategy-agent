@@ -23,13 +23,13 @@ CLI := $(COMPOSE) run $(RUN_BUILD) --rm backend python -m f1_strategy.adapters.c
 MIGRATE := $(COMPOSE) run $(RUN_BUILD) --rm backend python -m f1_strategy.adapters.migrate
 FIRST_SEASON := 2023
 
-.PHONY: install check compose-check fast-check backend-static backend-check frontend-static frontend-check mutation edge-check assistant-eval openapi openapi-check format up down push deploy-check release-check logs migrate ingest ingest-telemetry ingest-rules embed transform calibrate refresh rebuild
+.PHONY: install check compose-check alloy-check grafana-check grafana-apply fast-check backend-static backend-check frontend-static frontend-check mutation edge-check assistant-eval openapi openapi-check format up down push deploy-check release-check logs migrate ingest ingest-telemetry ingest-rules embed transform calibrate refresh rebuild
 
 install:
 	cd backend && uv sync --locked
 	cd frontend && npm ci
 
-check: backend-check frontend-check openapi-check compose-check release-check
+check: backend-check frontend-check openapi-check compose-check release-check alloy-check grafana-check
 
 fast-check: backend-static frontend-static
 
@@ -61,8 +61,22 @@ mutation:
 # EDGE_HOST_IP is emptied so the check reads the server's configuration, also in CI.
 compose-check:
 	EDGE_HOST_IP= IMAGE_SHA=check docker compose --env-file .env.example -f infra/compose.yaml \
-		-f infra/compose.prod.yaml config --format json \
+		-f infra/compose.prod.yaml --profile observability config --format json \
 		| docker run --rm -i ghcr.io/jqlang/jq:1.8.1 -r "$$(cat infra/compose-prod.jq)"
+
+# The Alloy configuration parses and names only arguments its components have (ADR 0030). Git for
+# Windows would rewrite the container's paths into its own; the variable stops it, and Linux ignores it.
+alloy-check:
+	MSYS_NO_PATHCONV=1 docker run --rm -v "$(CURDIR)/infra/alloy:/etc/alloy:ro" grafana/alloy:v1.23.0 \
+		validate /etc/alloy/config.alloy
+
+grafana-check:
+	sh infra/grafana/grafana-check.sh
+
+# The dashboards of infra/grafana/dashboards/ to the stack at GRAFANA_URL, with the service
+# account token in GRAFANA_DASHBOARDS_TOKEN. The deploy runs it after a good deploy.
+grafana-apply:
+	sh infra/grafana/apply.sh "$(GRAFANA_URL)"
 
 edge-check:
 	sh infra/edge-check.sh $(EDGE_URL) "$(COMPOSE) logs --no-log-prefix backend" \

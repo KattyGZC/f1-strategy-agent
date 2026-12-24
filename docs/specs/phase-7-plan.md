@@ -126,9 +126,9 @@ Verification: a merge reaches the address within 15 minutes and `/api/health` an
 
 #### T12. Alloy, the logs and the dashboards
 
-- [ ] **Ask first:** the author creates the Grafana Cloud account.
-- [ ] Alloy in `compose.prod.yaml` with `infra/alloy/`: container logs, the journal, host metrics filtered under the series limit (ADR 0030).
-- [ ] Dashboards as files in `infra/grafana/`, applied by a make target: request rate, error rate, latency p90, spend per day, memory per container.
+- [x] **Ask first:** the author creates the Grafana Cloud account (2026-12-16), and on 2026-12-24 Alloy's access policy and the dashboards' service account, whose tokens are in the `production` environment.
+- [x] Alloy in `compose.prod.yaml` with `infra/alloy/`: container logs, the journal, host metrics filtered under the series limit (ADR 0030).
+- [x] Dashboards as files in `infra/grafana/`, applied by a make target: request rate, error rate, latency p90, spend per day, memory per container.
 
 Verification: a request id found in Grafana Cloud end to end; every panel shows data from the live host. Size M. Depends on T11.
 

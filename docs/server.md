@@ -27,6 +27,11 @@ Production runs on one DigitalOcean Droplet (Basic, 1 vCPU, 2 GB) in New York ([
    | `DEPLOY_HOST` | variable | the Droplet's IPv4 |
    | `SITE_ADDRESS` | variable | the subdomain, which turns on HTTPS |
    | `ASSISTANT_ENABLED` | variable | `true` or `false` |
+   | `GRAFANA_CLOUD_TOKEN` | secret | a token of a Grafana Cloud access policy with `logs:write` and `metrics:write` on the stack, for Alloy |
+   | `GRAFANA_DASHBOARDS_TOKEN` | secret | a token of a service account of the stack with the Editor role, for the dashboards |
+   | `GRAFANA_LOKI_URL`, `GRAFANA_LOKI_USER` | variable | the stack's Loki push URL (`.../loki/api/v1/push`) and its user id, from the stack's details in the Grafana Cloud portal |
+   | `GRAFANA_PROM_URL`, `GRAFANA_PROM_USER` | variable | the stack's Prometheus remote write URL (`.../api/prom/push`) and its user id, from the same page |
+   | `GRAFANA_URL` | variable | the stack's address, such as `https://<stack>.grafana.net` |
 
 From then on every commit on `main` whose CI passes is deployed by `.github/workflows/deploy.yml`: it extracts the commit's `infra/` into `/srv/f1/releases/<sha>`, writes `/srv/f1/.env` from the commit's `.env.example` with the values above, and runs `infra/server/release.sh`, which runs `infra/deploy.sh` (migrations, start, smoke test through the public address, rollback) and keeps the releases of the deployed commit and the one before it. A deploy that fails, or rolls back, fails the workflow, and GitHub mails the author. To apply a changed secret or variable, re-run the last deploy in Actions.
 

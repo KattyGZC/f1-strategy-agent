@@ -1,0 +1,129 @@
+{
+  "uid": "f1-production",
+  "title": "F1 Strategy: production",
+  "description": "The live host, from the lines the backend writes (ADR 0016, ADR 0022) and Alloy's host and container metrics (ADR 0030). Kept in infra/grafana/dashboards/ and applied by the deploy: an edit made here is overwritten.",
+  "tags": ["f1-strategy"],
+  "timezone": "utc",
+  "schemaVersion": 39,
+  "refresh": "1m",
+  "time": { "from": "now-24h", "to": "now" },
+  "templating": {
+    "list": [
+      { "name": "logs", "label": "Logs", "type": "datasource", "query": "loki" },
+      { "name": "metrics", "label": "Metrics", "type": "datasource", "query": "prometheus" },
+      {
+        "name": "request_id",
+        "label": "Request id",
+        "type": "textbox",
+        "query": "",
+        "description": "The X-Request-ID of a response, or the request id an error shows"
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Requests per second",
+      "description": "Every API request but the health checks, which Docker and the smoke test send.",
+      "gridPos": { "x": 0, "y": 0, "w": 8, "h": 8 },
+      "datasource": { "type": "loki", "uid": "${logs}" },
+      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "loki", "uid": "${logs}" },
+          "expr": "sum(rate({service=\"backend\"} | json | event=\"request\" | route!~\"/api/health.*\" [$__auto]))",
+          "legendFormat": "requests"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Server errors",
+      "description": "The share of API requests answered with a 5xx.",
+      "gridPos": { "x": 8, "y": 0, "w": 8, "h": 8 },
+      "datasource": { "type": "loki", "uid": "${logs}" },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0 }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "loki", "uid": "${logs}" },
+          "expr": "(sum(rate({service=\"backend\"} | json | event=\"request\" | route!~\"/api/health.*\" | status >= 500 [$__auto])) or vector(0)) / sum(rate({service=\"backend\"} | json | event=\"request\" | route!~\"/api/health.*\" [$__auto]))",
+          "legendFormat": "5xx share"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Latency p90",
+      "description": "The 90th percentile of an API request's duration. Streams (a replay's events, an answer) stay open for minutes, so they are left out.",
+      "gridPos": { "x": 16, "y": 0, "w": 8, "h": 8 },
+      "datasource": { "type": "loki", "uid": "${logs}" },
+      "fieldConfig": { "defaults": { "unit": "ms", "min": 0 }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "loki", "uid": "${logs}" },
+          "expr": "quantile_over_time(0.9, {service=\"backend\"} | json | event=\"request\" | route!~\"/api/health.*|.*/events|/api/answers\" | unwrap duration_ms [$__auto]) by (service)",
+          "legendFormat": "p90"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "barchart",
+      "title": "Assistant spend per day (USD)",
+      "description": "The real cost of every answer, charged when it ends (ADR 0022), summed per UTC day.",
+      "gridPos": { "x": 0, "y": 8, "w": 12, "h": 8 },
+      "datasource": { "type": "loki", "uid": "${logs}" },
+      "interval": "1d",
+      "fieldConfig": { "defaults": { "unit": "currencyUSD", "decimals": 2, "min": 0 }, "overrides": [] },
+      "options": { "xTickLabelRotation": 0, "showValue": "auto" },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "loki", "uid": "${logs}" },
+          "expr": "sum(sum_over_time({service=\"backend\"} | json | event=\"answer\" | unwrap cost_usd [$__interval]))",
+          "legendFormat": "spend",
+          "step": "1d"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Memory per container",
+      "description": "Each service's working set; its cap is in infra/compose.prod.yaml.",
+      "gridPos": { "x": 12, "y": 8, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "${metrics}" },
+      "fieldConfig": { "defaults": { "unit": "bytes", "min": 0 }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "prometheus", "uid": "${metrics}" },
+          "expr": "sum by (service) (container_memory_working_set_bytes{env=\"production\"})",
+          "legendFormat": "{{service}}"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "logs",
+      "title": "Lines of request $request_id",
+      "description": "Type a request id above: every line any container wrote with it.",
+      "gridPos": { "x": 0, "y": 16, "w": 24, "h": 10 },
+      "datasource": { "type": "loki", "uid": "${logs}" },
+      "options": { "showTime": true, "wrapLogMessage": true, "sortOrder": "Ascending" },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "loki", "uid": "${logs}" },
+          "expr": "{env=\"production\"} |= \"$request_id\""
+        }
+      ]
+    }
+  ]
+}

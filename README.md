@@ -88,7 +88,7 @@ Set `ASSISTANT_ENABLED=true` and an `ANTHROPIC_API_KEY` in `.env`, and run `make
 
 ## Production
 
-One DigitalOcean server runs the same compose stack with a production override: images by SHA, memory caps, and Caddy as the only published service. Every commit on `main` whose CI passes is deployed by [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml): it copies the commit's `infra/` to the server, writes the `.env` from GitHub Secrets, migrates, starts the stack, and runs the smoke test; a failure rolls back and fails the workflow. How to build a new server and which secrets it needs: [docs/server.md](docs/server.md).
+One DigitalOcean server runs the same compose stack with a production override: images by SHA, memory caps, and Caddy as the only published service. Every commit on `main` whose CI passes is deployed by [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml): it copies the commit's `infra/` to the server, writes the `.env` from GitHub Secrets, migrates, starts the stack, and runs the smoke test; a failure rolls back and fails the workflow. Then it applies the dashboards. On the server, Alloy ships every container's logs, the journal, and the host's and containers' memory and CPU to Grafana Cloud, where a dashboard shows request rate, server errors, latency, the assistant's spend per day and memory per container, and finds every line of a request by its id ([ADR 0030](docs/adr/0030-grafana-cloud-watches-the-host-and-mails-the-author.md)). How to build a new server and which secrets it needs: [docs/server.md](docs/server.md).
 
 ## Develop
 
@@ -108,6 +108,9 @@ make check   # lint, format, types, layer rules, tests with coverage, build, API
 | `make compose-check` | The production compose file publishes only Caddy, and caps and restarts every service |
 | `make deploy-check` | `infra/deploy.sh` against a local production stack: first deploy, deploy, rollback |
 | `make release-check` | `infra/server/release.sh` keeps the right releases and fails on a missing one |
+| `make alloy-check` | The Alloy configuration parses and uses only arguments its components have |
+| `make grafana-check` | The dashboards apply, and apply again, to a throwaway Grafana |
+| `make grafana-apply` | The dashboards to the stack at `GRAFANA_URL`; the deploy runs it |
 | `make push` | This commit's images to GitHub Container Registry; CI runs it on `main` |
 
 Add `STACK=prod` to run a target against the production stack locally. The rules the code follows are in [AGENTS.md](AGENTS.md).
