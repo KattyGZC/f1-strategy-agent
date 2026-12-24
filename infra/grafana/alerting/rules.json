@@ -1,0 +1,117 @@
+{
+  "title": "production",
+  "interval": 60,
+  "rules": [
+    {
+      "uid": "fanf1-site-down",
+      "title": "Site down or not ready",
+      "condition": "B",
+      "for": "1m",
+      "noDataState": "Alerting",
+      "execErrState": "Alerting",
+      "labels": { "severity": "critical" },
+      "annotations": {
+        "summary": "/api/health/ready fails from the synthetic probes",
+        "description": "Fewer than half of the last 2 minutes' checks from Ohio and North Virginia got a 200 from https://fanf1strategy.jakoda.app/api/health/ready. A 503 names the dependency that does not answer. No data means the checks stopped."
+      },
+      "data": [
+        {
+          "refId": "A",
+          "relativeTimeRange": { "from": 300, "to": 0 },
+          "datasourceUid": "grafanacloud-prom",
+          "model": {
+            "refId": "A",
+            "expr": "avg(avg_over_time(probe_success{job=\"fanf1strategy-ready\"}[2m]))",
+            "instant": true,
+            "range": false
+          }
+        },
+        {
+          "refId": "B",
+          "datasourceUid": "__expr__",
+          "model": {
+            "refId": "B",
+            "type": "threshold",
+            "expression": "A",
+            "datasource": { "type": "__expr__", "uid": "__expr__" },
+            "conditions": [{ "evaluator": { "type": "lt", "params": [0.5] } }]
+          }
+        }
+      ]
+    },
+    {
+      "uid": "fanf1-host-memory",
+      "title": "Host memory low",
+      "condition": "B",
+      "for": "5m",
+      "noDataState": "Alerting",
+      "execErrState": "Alerting",
+      "labels": { "severity": "warning" },
+      "annotations": {
+        "summary": "Less than 10% of the server's memory is available",
+        "description": "node_memory_MemAvailable_bytes over MemTotal on the production host, for 5 minutes. The dashboard's memory per container shows which service grew. No data means Alloy stopped sending."
+      },
+      "data": [
+        {
+          "refId": "A",
+          "relativeTimeRange": { "from": 300, "to": 0 },
+          "datasourceUid": "grafanacloud-prom",
+          "model": {
+            "refId": "A",
+            "expr": "node_memory_MemAvailable_bytes{env=\"production\"} / node_memory_MemTotal_bytes{env=\"production\"}",
+            "instant": true,
+            "range": false
+          }
+        },
+        {
+          "refId": "B",
+          "datasourceUid": "__expr__",
+          "model": {
+            "refId": "B",
+            "type": "threshold",
+            "expression": "A",
+            "datasource": { "type": "__expr__", "uid": "__expr__" },
+            "conditions": [{ "evaluator": { "type": "lt", "params": [0.1] } }]
+          }
+        }
+      ]
+    },
+    {
+      "uid": "fanf1-host-disk",
+      "title": "Host disk low",
+      "condition": "B",
+      "for": "10m",
+      "noDataState": "Alerting",
+      "execErrState": "Alerting",
+      "labels": { "severity": "warning" },
+      "annotations": {
+        "summary": "Less than 15% of the server's root disk is free",
+        "description": "node_filesystem_avail_bytes over size on / of the production host, for 10 minutes. Images, logs and the databases share it. No data means Alloy stopped sending."
+      },
+      "data": [
+        {
+          "refId": "A",
+          "relativeTimeRange": { "from": 300, "to": 0 },
+          "datasourceUid": "grafanacloud-prom",
+          "model": {
+            "refId": "A",
+            "expr": "node_filesystem_avail_bytes{env=\"production\",mountpoint=\"/\"} / node_filesystem_size_bytes{env=\"production\",mountpoint=\"/\"}",
+            "instant": true,
+            "range": false
+          }
+        },
+        {
+          "refId": "B",
+          "datasourceUid": "__expr__",
+          "model": {
+            "refId": "B",
+            "type": "threshold",
+            "expression": "A",
+            "datasource": { "type": "__expr__", "uid": "__expr__" },
+            "conditions": [{ "evaluator": { "type": "lt", "params": [0.15] } }]
+          }
+        }
+      ]
+    }
+  ]
+}

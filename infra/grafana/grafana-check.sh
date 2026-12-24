@@ -1,7 +1,9 @@
 #!/usr/bin/env sh
-# Runs apply.sh against a throwaway Grafana: every dashboard is accepted, lands in its folder with
-# its uid and title, a second run replaces it instead of failing, and a wrong token fails naming
-# the status. The queries themselves are checked against the live host's data (phase 7, T12).
+# Runs apply.sh against a throwaway Grafana: every dashboard is accepted and lands in its folder
+# with its uid and title; the contact point carries the address it was given, the notification
+# policy sends to it, and every rule of the group is stored; a second run replaces everything
+# instead of failing; a wrong token fails naming the status, and so does an address that is not
+# one. The queries themselves are checked against the live host's data (phase 7, T12 and T13).
 #
 # Usage: grafana-check.sh
 set -eu
@@ -28,7 +30,8 @@ until curl --silent --fail "$url/api/health" > /dev/null; do
   sleep 1
 done
 
-# An Editor's token, as the stack's service account has.
+# An Editor's token. Grafana OSS lets an Editor provision alerting; Grafana Cloud also needs the
+# fixed role "Write via Provisioning API" on the account, which only the live stack can show.
 admin() {
   curl --silent --show-error --user admin:admin --header "Content-Type: application/json" "$@"
 }
@@ -37,6 +40,11 @@ account_id="$(admin --data '{"name":"check","role":"Editor"}' "$url/api/servicea
 token="$(admin --data '{"name":"check"}' "$url/api/serviceaccounts/$account_id/tokens" \
   | sed -n 's/.*"key":"\([^"]*\)".*/\1/p')"
 [ -n "$token" ] || { echo "grafana-check: no service account token"; exit 1; }
+
+# The rules query the stack's Prometheus by its uid, which the provisioning API checks exists.
+admin --data '{"uid":"grafanacloud-prom","name":"prom","type":"prometheus","access":"proxy","url":"http://127.0.0.1:9"}' \
+  "$url/api/datasources" > /dev/null
+export ALERT_EMAIL=alerts@example.com
 
 GRAFANA_DASHBOARDS_TOKEN="$token" sh "$here/apply.sh" "$url" > "$work/first" 2>&1 \
   || fail "first apply: $(cat "$work/first")"
@@ -50,6 +58,21 @@ for dashboard in "$here"/dashboards/*.json; do
   echo "$stored" | grep --quiet "\"title\":\"$title\"" || fail "$uid: not stored with the title $title"
   echo "$stored" | grep --quiet '"folderUid":"f1-strategy"' || fail "$uid: not in the folder f1-strategy"
 done
+
+admin "$url/api/v1/provisioning/contact-points" | grep --quiet '"addresses":"alerts@example.com"' \
+  || fail "the contact point does not carry the address"
+admin "$url/api/v1/provisioning/policies" | grep --quiet '"receiver":"fanf1 email"' \
+  || fail "the notification policy does not send to the contact point"
+sed -n 's/^      "uid": "\([^"]*\)".*/\1/p' "$here/alerting/rules.json" > "$work/rules"
+while read -r rule; do
+  admin "$url/api/v1/provisioning/alert-rules/$rule" | grep --quiet "\"uid\":\"$rule\"" \
+    || fail "the rule $rule is not stored"
+done < "$work/rules"
+[ -s "$work/rules" ] || fail "no rule uid read from rules.json"
+
+if ALERT_EMAIL='a@b.c" ,"x' GRAFANA_DASHBOARDS_TOKEN="$token" sh "$here/apply.sh" "$url" > "$work/address" 2>&1; then
+  fail "an address with a quote was accepted"
+fi
 
 if GRAFANA_DASHBOARDS_TOKEN=wrong sh "$here/apply.sh" "$url" > "$work/wrong" 2>&1; then
   fail "a wrong token was accepted"
