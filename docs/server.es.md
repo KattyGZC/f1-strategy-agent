@@ -27,6 +27,11 @@ Producción corre en un Droplet de DigitalOcean (Basic, 1 vCPU, 2 GB) en Nueva Y
    | `DEPLOY_HOST` | variable | la IPv4 del Droplet |
    | `SITE_ADDRESS` | variable | el subdominio, que enciende HTTPS |
    | `ASSISTANT_ENABLED` | variable | `true` o `false` |
+   | `GRAFANA_CLOUD_TOKEN` | secreto | un token de una access policy de Grafana Cloud con `logs:write` y `metrics:write` sobre el stack, para Alloy |
+   | `GRAFANA_DASHBOARDS_TOKEN` | secreto | un token de una service account del stack con rol Editor, para los dashboards |
+   | `GRAFANA_LOKI_URL`, `GRAFANA_LOKI_USER` | variable | la URL de push de Loki del stack (`.../loki/api/v1/push`) y su user id, de los detalles del stack en el portal de Grafana Cloud |
+   | `GRAFANA_PROM_URL`, `GRAFANA_PROM_USER` | variable | la URL de remote write de Prometheus del stack (`.../api/prom/push`) y su user id, de la misma página |
+   | `GRAFANA_URL` | variable | la dirección del stack, como `https://<stack>.grafana.net` |
 
 Desde entonces cada commit en `main` cuyo CI pasa lo despliega `.github/workflows/deploy.yml`: extrae el `infra/` del commit en `/srv/f1/releases/<sha>`, escribe `/srv/f1/.env` a partir del `.env.example` del commit con los valores de arriba y corre `infra/server/release.sh`, que corre `infra/deploy.sh` (migraciones, arranque, smoke test por la dirección pública, rollback) y conserva las releases del commit desplegado y del anterior. Un deploy que falla, o que hace rollback, hace fallar el workflow, y GitHub le manda un correo a la autora. Para aplicar un secreto o una variable que cambió, vuelve a correr el último deploy en Actions.
 
