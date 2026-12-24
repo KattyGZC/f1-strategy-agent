@@ -102,6 +102,9 @@ mislabel
 code="$(deploy "$mislabelled")"
 [ "$code" != 0 ] || fail "first deploy of a failing commit: exit 0"
 expect_printed "there is no previous commit to start; the stack is stopped" "first deploy of a failing commit"
+expect_printed "the last 60 log lines of $mislabelled's edge and app:" "first deploy of a failing commit"
+# Caddy's own lines, as compose prefixes them, not the line that names its container.
+grep --quiet --extended-regexp '^caddy-1 +\| ' "$work/out" || fail "first deploy of a failing commit: no log line of Caddy"
 expect_state none "first deploy of a failing commit"
 [ -z "$(stack "$sha" ps --quiet --status running)" ] || fail "first deploy of a failing commit: the stack still runs"
 
@@ -127,6 +130,7 @@ mislabel
 code="$(deploy "$mislabelled")"
 [ "$code" != 0 ] || fail "deploy of a failing commit after $sha: exit 0"
 expect_printed "rolled back to $sha, which is live" "deploy of a failing commit after $sha"
+expect_printed "the last 60 log lines of $mislabelled's edge and app:" "deploy of a failing commit after $sha"
 expect_state "$sha" "deploy of a failing commit after $sha"
 [ "$(live_sha)" = "$sha" ] || fail "rollback to $sha: the live commit is $(live_sha)"
 expect_running "$sha" "rollback to $sha"
