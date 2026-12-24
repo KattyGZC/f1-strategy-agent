@@ -68,6 +68,7 @@ Entries are written with the `devlog` skill (`.claude/skills/devlog/`) at the en
 | 2026-12-23 | [06. Checkpoint C: live by a merge](2026-12-23-06-checkpoint-c.md) |
 | 2026-12-24 | [01. The README, rewritten for a reader](2026-12-24-01-readme-rewrite.md) |
 | 2026-12-24 | [02. Phase 7 T12: Alloy and the dashboards](2026-12-24-02-alloy-and-dashboards.md) |
+| 2026-12-24 | [03. T12 on the live host](2026-12-24-03-t12-on-the-live-host.md) |
 
 ## Template
 
