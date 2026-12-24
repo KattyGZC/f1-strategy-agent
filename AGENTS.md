@@ -47,6 +47,7 @@ Update this section in the change that closes a phase.
 | `docs/devlog/` | One entry per working session with the agent, in order. `README.md` holds the format and the index |
 | `docs/server.md`, `docs/server.es.md` | How to build the production server and the secrets its deploy needs |
 | `docs/specs/` | One spec per phase or large change: intent, objective, success criteria, what is out of scope. The decisions it leads to are ADRs. A long phase adds its plan, one task per pull request |
+| `LICENSE` | MIT |
 | `README.md`, `README.es.md` | What the app does, the live address, how it works and how to run it, in English and Spanish |
 | `Makefile` | The one entry point: `install`, `check`, `fast-check`, `mutation`, `compose-check`, `edge-check`, `assistant-eval`, `format`, `openapi`, `up`, `down`, `push`, `deploy-check`, `release-check`, `logs`, `migrate`, `ingest`, `ingest-telemetry`, `ingest-rules`, `embed`, `transform`, `calibrate`, `refresh`, `rebuild`. `assistant-eval` spends credits and writes each run to `.assistant-eval/`, which git ignores |
 | `backend/` | Python 3.12 with uv. `src/f1_strategy/{domain,application,adapters}`, `tests/`, `Dockerfile`. Tooling config in `pyproject.toml`. The ingestion CLI is `adapters/cli.py`; settings are read once in `adapters/settings.py`. The assistant's prompts are in `adapters/language_model.py`, how a tool result reads to the model in `adapters/result_text.py`, and the golden questions and their graders in `tests/assistant_eval/` |
