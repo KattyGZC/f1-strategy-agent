@@ -126,6 +126,11 @@ create_deploy_user() {
   add_user "$deploy_user" "$deploy_key_file"
   join_group "$deploy_user" docker
   install --directory --owner "$deploy_user" --group "$deploy_user" --mode 0750 "$app_dir"
+  # The deploy installs the refresh's timer as a user unit (ADR 0028), which runs only while the
+  # user's manager does; lingering keeps it running with nobody logged in.
+  if [ ! -f "/var/lib/systemd/linger/$deploy_user" ]; then
+    loginctl enable-linger "$deploy_user"
+  fi
 }
 
 # A drop-in read before the image's own: sshd keeps the first value it reads for each option.

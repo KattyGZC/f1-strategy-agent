@@ -1,0 +1,11 @@
+# The weekly refresh (ADR 0028): Monday noon UTC, after a race in the Americas has settled, with
+# room for a race delayed by a red flag. A run missed while the host was down starts at boot.
+[Unit]
+Description=The weekly refresh of the season in progress
+
+[Timer]
+OnCalendar=Mon *-*-* 12:00:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

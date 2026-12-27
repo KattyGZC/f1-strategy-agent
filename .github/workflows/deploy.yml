@@ -24,7 +24,8 @@ jobs:
     # A push, not a pull request: the branches filter matches a fork's branch named main too.
     if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # A refresh holds the lock release.sh waits on for up to 40 minutes (ADR 0028).
+    timeout-minutes: 50
     # The environment holds the secrets and variables below; only this job can read them.
     environment:
       name: production

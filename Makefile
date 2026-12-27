@@ -117,9 +117,10 @@ up:
 down:
 	$(COMPOSE) down
 
-# infra/server/release.sh's endings, in a scratch directory, with a stand-in for deploy.sh.
+# infra/server/release.sh and refresh-deployed.sh through their endings, with stand-ins for
+# deploy.sh, refresh.sh and systemctl, in a Linux container for flock.
 release-check:
-	sh infra/release-check.sh
+	MSYS_NO_PATHCONV=1 docker run --rm -v "$(CURDIR)/infra:/infra:ro" debian:bookworm-slim sh /infra/release-check.sh
 
 # deploy.sh's three endings against this machine's production stack: a failed first deploy, a good
 # one, and a failed one rolled back (ADR 0026). The deploy itself runs only from GitHub Actions.
