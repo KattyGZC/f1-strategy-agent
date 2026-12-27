@@ -135,7 +135,7 @@ Verification: a request id found in Grafana Cloud end to end; every panel shows 
 #### T13. Alerts by email and the uptime check
 
 - [x] The synthetic check of `/api/health/ready`, at the frequency the free quota allows within 5 minutes: every minute from Ohio and North Virginia, about 86k of the 100k executions a month.
-- [x] Rules: site down or not ready, host memory or disk. The refresh's two rules (failed or missing for 8 days, a session waiting past the limit) move to T14, which creates the timer they watch and the lines they read (decided with the author on 2026-12-24).
+- [x] Rules: site down or not ready, host memory or disk, a container past 90% of its memory cap (added 2026-12-25, which the risks table below asked for). The refresh's two rules (failed or missing for 8 days, a session waiting past the limit) move to T14, which creates the timer they watch and the lines they read (decided with the author on 2026-12-24).
 
 Verification: stopping the backend on the server mails the author within 5 minutes; starting it again resolves the alert. Size S. Depends on T12.
 

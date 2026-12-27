@@ -77,6 +77,43 @@
       ]
     },
     {
+      "uid": "fanf1-container-memory",
+      "title": "Container near its memory cap",
+      "condition": "B",
+      "for": "5m",
+      "noDataState": "Alerting",
+      "execErrState": "Alerting",
+      "labels": { "severity": "warning" },
+      "annotations": {
+        "summary": "{{ $labels.service }} uses more than 90% of its memory cap",
+        "description": "container_memory_working_set_bytes over container_spec_memory_limit_bytes for the service, for 5 minutes. At its cap the kernel kills the container and compose restarts it. The caps are in infra/compose.prod.yaml. No data means Alloy stopped sending."
+      },
+      "data": [
+        {
+          "refId": "A",
+          "relativeTimeRange": { "from": 300, "to": 0 },
+          "datasourceUid": "grafanacloud-prom",
+          "model": {
+            "refId": "A",
+            "expr": "max by (service) (container_memory_working_set_bytes{env=\"production\"} / (container_spec_memory_limit_bytes{env=\"production\"} > 0))",
+            "instant": true,
+            "range": false
+          }
+        },
+        {
+          "refId": "B",
+          "datasourceUid": "__expr__",
+          "model": {
+            "refId": "B",
+            "type": "threshold",
+            "expression": "A",
+            "datasource": { "type": "__expr__", "uid": "__expr__" },
+            "conditions": [{ "evaluator": { "type": "gt", "params": [0.9] } }]
+          }
+        }
+      ]
+    },
+    {
       "uid": "fanf1-host-disk",
       "title": "Host disk low",
       "condition": "B",
