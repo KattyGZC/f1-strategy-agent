@@ -71,6 +71,7 @@ Entries are written with the `devlog` skill (`.claude/skills/devlog/`) at the en
 | 2026-12-24 | [03. T12 on the live host](2026-12-24-03-t12-on-the-live-host.md) |
 | 2026-12-24 | [04. Phase 7 T13: alerts and the uptime check](2026-12-24-04-alerts-and-uptime.md) |
 | 2026-12-26 | [01. T13 on the live host, a container memory rule, and a check of the rules](2026-12-26-01-container-memory-and-rules-check.md) |
+| 2026-12-27 | [01. The container memory rule reads anonymous memory](2026-12-27-01-container-memory-reads-anonymous-memory.md) |
 
 ## Template
 

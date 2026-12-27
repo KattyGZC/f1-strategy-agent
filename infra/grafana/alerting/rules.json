@@ -85,8 +85,8 @@
       "execErrState": "Alerting",
       "labels": { "severity": "warning" },
       "annotations": {
-        "summary": "{{ $labels.service }} uses more than 90% of its memory cap",
-        "description": "container_memory_working_set_bytes over container_spec_memory_limit_bytes for the service, for 5 minutes. At its cap the kernel kills the container and compose restarts it. The caps are in infra/compose.prod.yaml. No data means Alloy stopped sending."
+        "summary": "{{ $labels.service }} holds more than 90% of its memory cap",
+        "description": "container_memory_rss, the anonymous memory the kernel cannot drop, over container_spec_memory_limit_bytes for the service, for 5 minutes. Near its cap the kernel kills the container and compose restarts it. The caps are in infra/compose.prod.yaml. No data means Alloy stopped sending."
       },
       "data": [
         {
@@ -95,7 +95,7 @@
           "datasourceUid": "grafanacloud-prom",
           "model": {
             "refId": "A",
-            "expr": "max by (service) (container_memory_working_set_bytes{env=\"production\"} / (container_spec_memory_limit_bytes{env=\"production\"} > 0))",
+            "expr": "max by (service) (container_memory_rss{env=\"production\"} / (container_spec_memory_limit_bytes{env=\"production\"} > 0))",
             "instant": true,
             "range": false
           }

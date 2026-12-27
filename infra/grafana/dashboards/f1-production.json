@@ -96,7 +96,7 @@
       "id": 5,
       "type": "timeseries",
       "title": "Memory per container",
-      "description": "Each service's working set; its cap is in infra/compose.prod.yaml.",
+      "description": "Each service's working set, which counts the file cache it touched, such as its own mapped binary; the kernel drops that cache before it kills the container, so the alert reads its anonymous memory instead. Its cap is in infra/compose.prod.yaml.",
       "gridPos": { "x": 12, "y": 8, "w": 12, "h": 8 },
       "datasource": { "type": "prometheus", "uid": "${metrics}" },
       "fieldConfig": { "defaults": { "unit": "bytes", "min": 0 }, "overrides": [] },
