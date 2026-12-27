@@ -107,7 +107,7 @@ make check   # lint, formato, tipos, reglas de capas, tests con cobertura, build
 | `make edge-check` | Ids de petición, errores, límites, cabeceras y caché del borde de un stack corriendo |
 | `make compose-check` | El archivo de compose de producción publica solo Caddy, y limita y reinicia cada servicio |
 | `make deploy-check` | `infra/deploy.sh` contra un stack de producción local: primer deploy, deploy, rollback |
-| `make release-check` | `infra/server/release.sh` conserva las releases correctas y falla con una que no existe |
+| `make release-check` | `infra/server/release.sh` conserva las releases correctas, instala el timer y espera a un refresh; `refresh-deployed.sh` corre el commit desplegado |
 | `make alloy-check` | La configuración de Alloy se lee y usa solo argumentos que sus componentes tienen |
 | `make grafana-check` | Cada regla de alerta resuelve y su PromQL se lee bien; los dashboards y las alertas se aplican, y se vuelven a aplicar, en un Grafana desechable |
 | `make grafana-apply` | Los dashboards y las alertas al stack de `GRAFANA_URL`; lo corre el deploy |
