@@ -1,5 +1,7 @@
 #!/usr/bin/env sh
-# Runs apply.sh against a throwaway Grafana: every dashboard is accepted and lands in its folder
+# Reads the rules first: each condition names a query of its rule, each query a data source the
+# stack has, and every PromQL parses; Grafana's API stores a rule that breaks any of these.
+# Then runs apply.sh against a throwaway Grafana: every dashboard is accepted and lands in its folder
 # with its uid and title; the contact point carries the address it was given, the notification
 # policy sends to it, and every rule of the group is stored; a second run replaces everything
 # instead of failing; a wrong token fails naming the status, and so does an address that is not
@@ -10,6 +12,8 @@ set -eu
 
 here="$(cd "$(dirname "$0")" && pwd)"
 image=grafana/grafana:12.4.18
+jq_image=ghcr.io/jqlang/jq:1.8.1
+prometheus_image=prom/prometheus:v3.17.0
 port=13000
 url="http://127.0.0.1:$port"
 container="grafana-check-$$"
@@ -21,6 +25,15 @@ fail() {
   echo "FAIL: $1"
   failures=$((failures + 1))
 }
+
+# Grafana stores a rule it could never evaluate, so the rules are read before any is applied: the
+# condition and data sources by rules.jq, the PromQL by promtool.
+rules="$here/alerting/rules.json"
+docker run --rm -i "$jq_image" --arg out check -r "$(cat "$here/rules.jq")" < "$rules" > "$work/resolve" 2>&1 \
+  || fail "the rules do not resolve: $(cat "$work/resolve")"
+docker run --rm -i "$jq_image" --arg out promql "$(cat "$here/rules.jq")" < "$rules" \
+  | docker run --rm -i --entrypoint promtool "$prometheus_image" check rules > "$work/promql" 2>&1 \
+  || fail "the rules' PromQL does not parse: $(cat "$work/promql")"
 
 docker run --detach --name "$container" --publish "127.0.0.1:$port:3000" "$image" > /dev/null
 tries=0
@@ -41,7 +54,7 @@ token="$(admin --data '{"name":"check"}' "$url/api/serviceaccounts/$account_id/t
   | sed -n 's/.*"key":"\([^"]*\)".*/\1/p')"
 [ -n "$token" ] || { echo "grafana-check: no service account token"; exit 1; }
 
-# The rules query the stack's Prometheus by its uid, which the provisioning API checks exists.
+# The stack's Prometheus by its uid, as the rules name it; the provisioning API does not check it.
 admin --data '{"uid":"grafanacloud-prom","name":"prom","type":"prometheus","access":"proxy","url":"http://127.0.0.1:9"}' \
   "$url/api/datasources" > /dev/null
 export ALERT_EMAIL=alerts@example.com
