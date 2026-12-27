@@ -1,0 +1,9 @@
+# The sweeps of the season in progress (ADR 0028), on the deployed commit's images. The deployed
+# commit changes with every deploy, so its release directory is read when the unit starts; $$ is a
+# literal $ for systemd. refresh-deployed.sh then waits for the deploy's lock and reads it again.
+[Unit]
+Description=The refresh of the season in progress
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'exec sh "/srv/f1/releases/$$(cat /srv/f1/deployed-sha)/infra/server/refresh-deployed.sh" /srv/f1'

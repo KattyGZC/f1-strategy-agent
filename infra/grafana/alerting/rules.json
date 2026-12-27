@@ -149,6 +149,114 @@
           }
         }
       ]
+    },
+    {
+      "uid": "fanf1-refresh-failed",
+      "title": "Refresh failed",
+      "condition": "B",
+      "for": "0s",
+      "noDataState": "OK",
+      "execErrState": "Alerting",
+      "labels": { "severity": "warning" },
+      "annotations": {
+        "summary": "The refresh of the season in progress failed",
+        "description": "In the last hour the refresh's journal named a failed step (refresh: <step> failed) or systemd saw its unit fail. The step and the sessions are in the journal lines of f1-refresh.service. The rule clears an hour after the failure, not when it is fixed; the missing-refresh rule keeps watching until a run succeeds. How to run it again: docs/server.md."
+      },
+      "data": [
+        {
+          "refId": "A",
+          "relativeTimeRange": { "from": 3600, "to": 0 },
+          "datasourceUid": "grafanacloud-logs",
+          "model": {
+            "refId": "A",
+            "expr": "sum(count_over_time({env=\"production\", service=\"journal\", unit=~\"f1-(refresh|rebuild)\\\\.service\"} |~ \"refresh: .* failed|Failed with result\" [1h]))",
+            "queryType": "instant"
+          }
+        },
+        {
+          "refId": "B",
+          "datasourceUid": "__expr__",
+          "model": {
+            "refId": "B",
+            "type": "threshold",
+            "expression": "A",
+            "datasource": { "type": "__expr__", "uid": "__expr__" },
+            "conditions": [{ "evaluator": { "type": "gt", "params": [0] } }]
+          }
+        }
+      ]
+    },
+    {
+      "uid": "fanf1-refresh-missing",
+      "title": "No successful refresh in 8 days",
+      "condition": "B",
+      "for": "0s",
+      "noDataState": "Alerting",
+      "execErrState": "Alerting",
+      "labels": { "severity": "warning" },
+      "annotations": {
+        "summary": "No refresh of the season in progress has succeeded in 8 days",
+        "description": "No line refresh: done from f1-refresh.service or f1-rebuild.service in 8 days: one weekly run missed, plus a day. Check that the timer is active (docs/server.md) and read the last run's journal lines. No data is the alert itself."
+      },
+      "data": [
+        {
+          "refId": "A",
+          "relativeTimeRange": { "from": 691200, "to": 0 },
+          "datasourceUid": "grafanacloud-logs",
+          "model": {
+            "refId": "A",
+            "expr": "sum(count_over_time({env=\"production\", service=\"journal\", unit=~\"f1-(refresh|rebuild)\\\\.service\"} |= \"refresh: done\" [8d]))",
+            "queryType": "instant"
+          }
+        },
+        {
+          "refId": "B",
+          "datasourceUid": "__expr__",
+          "model": {
+            "refId": "B",
+            "type": "threshold",
+            "expression": "A",
+            "datasource": { "type": "__expr__", "uid": "__expr__" },
+            "conditions": [{ "evaluator": { "type": "lt", "params": [1] } }]
+          }
+        }
+      ]
+    },
+    {
+      "uid": "fanf1-refresh-waiting",
+      "title": "Session waiting past the limit",
+      "condition": "B",
+      "for": "0s",
+      "noDataState": "OK",
+      "execErrState": "Alerting",
+      "labels": { "severity": "warning" },
+      "annotations": {
+        "summary": "A session has waited for its raw data longer than the limit",
+        "description": "In the last hour the transform named a session waiting for its raw data longer than TRANSFORM_WAITING_LIMIT_H (192 hours). The line names the session and since when; OpenF1 has not published what it lacks. The rule clears an hour after the line."
+      },
+      "data": [
+        {
+          "refId": "A",
+          "relativeTimeRange": { "from": 3600, "to": 0 },
+          "datasourceUid": "grafanacloud-logs",
+          "model": {
+            "refId": "A",
+            "expr": "sum(count_over_time({env=\"production\", service=\"journal\", unit=~\"f1-(refresh|rebuild)\\\\.service\"} |= \"longer than the limit of\" [1h]))",
+            "queryType": "instant"
+          }
+        },
+        {
+          "refId": "B",
+          "datasourceUid": "__expr__",
+          "model": {
+            "refId": "B",
+            "type": "threshold",
+            "expression": "A",
+            "datasource": { "type": "__expr__", "uid": "__expr__" },
+            "conditions": [{ "evaluator": { "type": "gt", "params": [0] } }]
+          }
+        }
+      ]
     }
   ]
 }

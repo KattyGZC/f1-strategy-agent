@@ -38,3 +38,24 @@ Producción corre en un Droplet de DigitalOcean (Basic, 1 vCPU, 2 GB) en Nueva Y
 
 Desde entonces cada commit en `main` cuyo CI pasa lo despliega `.github/workflows/deploy.yml`: extrae el `infra/` del commit en `/srv/f1/releases/<sha>`, escribe `/srv/f1/.env` a partir del `.env.example` del commit con los valores de arriba y corre `infra/server/release.sh`, que corre `infra/deploy.sh` (migraciones, arranque, smoke test por la dirección pública, rollback) y conserva las releases del commit desplegado y del anterior. Un deploy que falla, o que hace rollback, hace fallar el workflow, y GitHub le manda un correo a la autora. Para aplicar un secreto o una variable que cambió, vuelve a correr el último deploy en Actions.
 
+
+## El refresh semanal
+
+Cada deploy instala `infra/server/systemd/` como units de usuario de `deploy` ([ADR 0028](adr/0028-a-systemd-timer-runs-the-weekly-refresh.md)): `f1-refresh.timer` arranca `f1-refresh.service` cada lunes a las 12:00 UTC, que corre `infra/refresh.sh` para la temporada en curso con las imágenes del commit desplegado. `provision.sh` mantiene corriendo el gestor de usuario de `deploy` sin nadie conectado (lingering), así que córrelo de nuevo en un servidor aprovisionado antes de que lo hiciera. Un deploy espera a un refresh en curso hasta 40 minutos; después falla y lo nombra. Desde `ops`:
+
+```sh
+sudo systemctl --user -M deploy@ list-timers                         # la próxima corrida
+sudo systemctl --user -M deploy@ start --no-block f1-refresh.service # un refresh ahora
+sudo journalctl _SYSTEMD_USER_UNIT=f1-refresh.service --since -1d    # sus líneas
+```
+
+El rebuild de todas las temporadas desde 2023 es el mismo script con una primera temporada, arrancado como una unit propia para que sobreviva a la sesión SSH y sus líneas lleguen a Grafana Cloud:
+
+```sh
+sha="$(sudo cat /srv/f1/deployed-sha)"
+sudo systemd-run --user -M deploy@ --unit f1-rebuild \
+  sh "/srv/f1/releases/$sha/infra/server/refresh-deployed.sh" /srv/f1 2023
+sudo journalctl _SYSTEMD_USER_UNIT=f1-rebuild.service --follow
+```
+
+Grafana Cloud avisa por correo de un refresh fallido, de ninguno exitoso en 8 días y de una sesión que espera sus datos crudos más allá de `TRANSFORM_WAITING_LIMIT_H` (`infra/grafana/alerting/rules.json`).

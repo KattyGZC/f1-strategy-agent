@@ -38,3 +38,24 @@ Production runs on one DigitalOcean Droplet (Basic, 1 vCPU, 2 GB) in New York ([
 
 From then on every commit on `main` whose CI passes is deployed by `.github/workflows/deploy.yml`: it extracts the commit's `infra/` into `/srv/f1/releases/<sha>`, writes `/srv/f1/.env` from the commit's `.env.example` with the values above, and runs `infra/server/release.sh`, which runs `infra/deploy.sh` (migrations, start, smoke test through the public address, rollback) and keeps the releases of the deployed commit and the one before it. A deploy that fails, or rolls back, fails the workflow, and GitHub mails the author. To apply a changed secret or variable, re-run the last deploy in Actions.
 
+
+## The weekly refresh
+
+Every deploy installs `infra/server/systemd/` as user units of `deploy` ([ADR 0028](adr/0028-a-systemd-timer-runs-the-weekly-refresh.md)): `f1-refresh.timer` starts `f1-refresh.service` every Monday at 12:00 UTC, which runs `infra/refresh.sh` for the season in progress on the deployed commit's images. `provision.sh` keeps `deploy`'s user manager running with nobody logged in (lingering), so run it again on a server provisioned before it did. A deploy waits for a running refresh, for up to 40 minutes, then fails and names it. From `ops`:
+
+```sh
+sudo systemctl --user -M deploy@ list-timers                         # the next run
+sudo systemctl --user -M deploy@ start --no-block f1-refresh.service # a refresh now
+sudo journalctl _SYSTEMD_USER_UNIT=f1-refresh.service --since -1d    # its lines
+```
+
+The rebuild of every season from 2023 is the same script with a first season, started as a unit of its own so it outlives the SSH session and its lines reach Grafana Cloud:
+
+```sh
+sha="$(sudo cat /srv/f1/deployed-sha)"
+sudo systemd-run --user -M deploy@ --unit f1-rebuild \
+  sh "/srv/f1/releases/$sha/infra/server/refresh-deployed.sh" /srv/f1 2023
+sudo journalctl _SYSTEMD_USER_UNIT=f1-rebuild.service --follow
+```
+
+Grafana Cloud mails a failed refresh, no successful one in 8 days, and a session waiting for its raw data past `TRANSFORM_WAITING_LIMIT_H` (`infra/grafana/alerting/rules.json`).

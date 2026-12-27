@@ -1,8 +1,14 @@
 #!/usr/bin/env sh
 # Deploys one release on the server (ADR 0026), as the deploy user, from the release's own copy.
 # The deploy workflow has already extracted the commit's infra/ into releases/SHA and written
-# .env; this runs deploy.sh on that commit's compose files and, after a good deploy, removes every
-# release but the deployed one and the one before it, as deploy.sh does with the images.
+# .env; this runs deploy.sh on that commit's compose files and, after a good deploy, installs the
+# commit's systemd units and removes every release but the deployed one and the one before it, as
+# deploy.sh does with the images.
+#
+# It holds the lock refresh-deployed.sh takes (ADR 0028), so a migration never runs beside a
+# refresh and no release is removed under one. A deploy that finds a refresh running waits for it,
+# for at most RELEASE_LOCK_WAIT_S seconds: the weekly refresh takes about 25 minutes, and a full
+# rebuild takes hours, which a deploy should not wait out.
 #
 # One directory per commit, not one copy rewritten in place: compose recreates a container when
 # the path of a file it mounts changes, not when the file's content does, so a Caddyfile or a
@@ -20,9 +26,17 @@ url="$3"
 releases="$app_dir/releases"
 release="$releases/$sha"
 state_file="$app_dir/deployed-sha"
+here="$(cd "$(dirname "$0")" && pwd)"
+lock_wait_s="${RELEASE_LOCK_WAIT_S:-2400}"
 
 [ -f "$release/infra/compose.yaml" ] || {
   echo "release: no release of $sha at $release" >&2
+  exit 1
+}
+
+exec 9> "$app_dir/deploy.lock"
+flock -w "$lock_wait_s" 9 || {
+  echo "release: a refresh still held the lock after $lock_wait_s s; $sha was not deployed" >&2
   exit 1
 }
 
@@ -31,9 +45,10 @@ if [ -f "$state_file" ]; then
   previous="$(cat "$state_file")"
 fi
 
-compose="docker compose --env-file $app_dir/.env -f $release/infra/compose.yaml -f $release/infra/compose.prod.yaml"
+compose="$(sh "$here/compose-command.sh" "$app_dir" "$sha")"
 # A deploy that fails exits here, and every release stays: the rollback runs the previous images.
 sh "$release/infra/deploy.sh" "$compose" "$sha" "$url" "$state_file"
+sh "$here/install-units.sh" "$here/systemd"
 
 kept=""
 for directory in "$releases"/*; do
