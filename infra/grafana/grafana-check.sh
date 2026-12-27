@@ -1,6 +1,7 @@
 #!/usr/bin/env sh
 # Reads the rules first: each condition names a query of its rule, each query a data source the
-# stack has, and every PromQL parses; Grafana's API stores a rule that breaks any of these.
+# stack has, every PromQL parses and so does every LogQL; Grafana's API stores a rule that breaks
+# any of these.
 # Then runs apply.sh against a throwaway Grafana: every dashboard is accepted and lands in its folder
 # with its uid and title; the contact point carries the address it was given, the notification
 # policy sends to it, and every rule of the group is stored; a second run replaces everything
@@ -14,12 +15,16 @@ here="$(cd "$(dirname "$0")" && pwd)"
 image=grafana/grafana:12.4.18
 jq_image=ghcr.io/jqlang/jq:1.8.1
 prometheus_image=prom/prometheus:v3.17.0
+loki_image=grafana/loki:3.6.24
 port=13000
+loki_port=13100
 url="http://127.0.0.1:$port"
+loki_url="http://127.0.0.1:$loki_port"
 container="grafana-check-$$"
+loki_container="loki-check-$$"
 work="$(mktemp -d)"
 failures=0
-trap 'docker rm --force "$container" > /dev/null 2>&1; rm -rf "$work"' EXIT
+trap 'docker rm --force "$container" "$loki_container" > /dev/null 2>&1; rm -rf "$work"' EXIT
 
 fail() {
   echo "FAIL: $1"
@@ -34,6 +39,22 @@ docker run --rm -i "$jq_image" --arg out check -r "$(cat "$here/rules.jq")" < "$
 docker run --rm -i "$jq_image" --arg out promql "$(cat "$here/rules.jq")" < "$rules" \
   | docker run --rm -i --entrypoint promtool "$prometheus_image" check rules > "$work/promql" 2>&1 \
   || fail "the rules' PromQL does not parse: $(cat "$work/promql")"
+
+# Loki answers a query it cannot parse with 400, and one it can with 200 and no data.
+docker run --detach --name "$loki_container" --publish "127.0.0.1:$loki_port:3100" "$loki_image" > /dev/null
+tries=0
+until curl --silent --fail "$loki_url/ready" > /dev/null; do
+  tries=$((tries + 1))
+  [ "$tries" -lt 120 ] || { echo "grafana-check: Loki did not start"; exit 1; }
+  sleep 1
+done
+docker run --rm -i "$jq_image" --arg out logql -r "$(cat "$here/rules.jq")" < "$rules" > "$work/logql"
+[ -s "$work/logql" ] || fail "no LogQL read from rules.json"
+while read -r query; do
+  status="$(curl --silent --output "$work/loki" --write-out '%{http_code}' --get \
+    --data-urlencode "query=$query" "$loki_url/loki/api/v1/query")"
+  [ "$status" = 200 ] || fail "the LogQL $query does not parse: HTTP $status: $(cat "$work/loki")"
+done < "$work/logql"
 
 docker run --detach --name "$container" --publish "127.0.0.1:$port:3000" "$image" > /dev/null
 tries=0
@@ -54,8 +75,11 @@ token="$(admin --data '{"name":"check"}' "$url/api/serviceaccounts/$account_id/t
   | sed -n 's/.*"key":"\([^"]*\)".*/\1/p')"
 [ -n "$token" ] || { echo "grafana-check: no service account token"; exit 1; }
 
-# The stack's Prometheus by its uid, as the rules name it; the provisioning API does not check it.
+# The stack's Prometheus and Loki by their uids, as the rules name them; the provisioning API does
+# not check them.
 admin --data '{"uid":"grafanacloud-prom","name":"prom","type":"prometheus","access":"proxy","url":"http://127.0.0.1:9"}' \
+  "$url/api/datasources" > /dev/null
+admin --data '{"uid":"grafanacloud-logs","name":"logs","type":"loki","access":"proxy","url":"http://127.0.0.1:9"}' \
   "$url/api/datasources" > /dev/null
 export ALERT_EMAIL=alerts@example.com
 

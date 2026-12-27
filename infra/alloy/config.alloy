@@ -67,6 +67,21 @@ loki.relabel "journal" {
     target_label  = "unit"
     replacement   = "session.scope"
   }
+
+  // The refresh runs as a user unit of the deploy user (ADR 0028): its own lines carry it as
+  // _SYSTEMD_USER_UNIT, and the user manager's lines about it (started, failed) as USER_UNIT,
+  // while _SYSTEMD_UNIT names only the manager, user@<uid>.service.
+  rule {
+    source_labels = ["__journal__systemd_user_unit"]
+    regex         = "(.+)"
+    target_label  = "unit"
+  }
+
+  rule {
+    source_labels = ["__journal_user_unit"]
+    regex         = "(.+)"
+    target_label  = "unit"
+  }
 }
 
 loki.source.journal "host" {
