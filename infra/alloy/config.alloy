@@ -142,7 +142,7 @@ prometheus.relabel "host" {
 prometheus.relabel "containers" {
   rule {
     source_labels = ["__name__"]
-    regex         = "container_(memory_working_set_bytes|spec_memory_limit_bytes|cpu_usage_seconds_total)"
+    regex         = "container_(memory_working_set_bytes|memory_rss|spec_memory_limit_bytes|cpu_usage_seconds_total)"
     action        = "keep"
   }
 
