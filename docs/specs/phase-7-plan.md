@@ -143,7 +143,7 @@ Verification: stopping the backend on the server mails the author within 5 minut
 
 - [x] `f1-refresh.timer` and `.service` (ADR 0028) installed by `provision.sh` and by the deploy when they change; `refresh.sh` and `deploy.sh` share one lock (ADR 0028). User units of `deploy`, installed by every deploy; `provision.sh` enables lingering. The lock is taken by `release.sh` and `refresh-deployed.sh`, which cover the release step and the refresh on the server (ADR 0028, note of 2026-12-27).
 - [x] The refresh's alert rules, moved from T13: refresh failed or missing for 8 days, a session waiting past the limit. `make grafana-check` parses their LogQL with a local Loki.
-- [ ] **Ask first:** the first `make rebuild` on the server, timed, recorded in the devlog.
+- [x] **Ask first:** the first `make rebuild` on the server, timed, recorded in the devlog. Run on 2026-12-27 as the transient unit `f1-rebuild` (`refresh-deployed.sh` from 2023): 7584 s, exit 0. The assistant was turned on in production after it. Seven races without a pit loss are issue [#89](https://github.com/KattyGZC/f1-strategy-agent/issues/89).
 
 Verification: the timer is listed as active; the rebuild exits 0; a race of each season replays, simulates and is answered by the assistant on the live address. Size M. Depends on T4, T11.
 
