@@ -597,7 +597,6 @@ class PostgresSessionCatalog:
 class RaceRows:
     laps: tuple[Lap, ...]
     stints: tuple[Stint, ...]
-    pits: tuple[Pit, ...]
     race_control: tuple[RaceControl, ...]
     weather: tuple[Weather, ...]
 
@@ -636,7 +635,6 @@ class PostgresCalibrationStore:
             rows = RaceRows(
                 laps=await read(Lap, "lap", ("driver_number", "lap_number")),
                 stints=await read(Stint, "stint", ("driver_number", "stint_number")),
-                pits=await read(Pit, "pit", ("driver_number", "lap_number")),
                 race_control=await read(RaceControl, "race_control", ("seq",)),
                 weather=await read(Weather, "weather", ("date",)),
             )

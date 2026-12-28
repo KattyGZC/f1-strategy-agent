@@ -125,11 +125,10 @@ async def test_a_snapshot_holds_the_race_rows_and_their_hash(
     assert snapshot is not None
     assert snapshot.clean_output_hash == FINGERPRINT.clean_output_hash
     assert (
-        snapshot.rows.laps, snapshot.rows.stints, snapshot.rows.pits,
-        snapshot.rows.race_control, snapshot.rows.weather,
+        snapshot.rows.laps, snapshot.rows.stints, snapshot.rows.race_control,
+        snapshot.rows.weather,
     ) == (
-        RACE_SESSION.laps, RACE_SESSION.stints, RACE_SESSION.pits,
-        RACE_SESSION.race_control, RACE_SESSION.weather,
+        RACE_SESSION.laps, RACE_SESSION.stints, RACE_SESSION.race_control, RACE_SESSION.weather,
     )  # fmt: skip
 
 

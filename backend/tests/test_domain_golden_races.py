@@ -96,6 +96,8 @@ GOLDEN_HASHES = {
     "3": "9125e8fb34e7db0127e65e78a306942139a76b3ea9eac733de9a0f41683e2d28",
     # 4 reads the 2026 VSC wording, which no 2024 race holds: the same output as 3.
     "4": "9125e8fb34e7db0127e65e78a306942139a76b3ea9eac733de9a0f41683e2d28",
+    # 5 reads the stops from the out-laps, not the pit rows; in these races both agree.
+    "5": "9125e8fb34e7db0127e65e78a306942139a76b3ea9eac733de9a0f41683e2d28",
 }
 
 
