@@ -243,6 +243,7 @@ export const RACE: Schemas['RaceResponse'] = {
   circuit_short_name: 'Sakhir',
   country_name: 'Bahrain',
   race_laps: 57,
+  pit_loss_measured: true,
 }
 
 export const RACE_MODEL: Schemas['RaceModelResponse'] = {

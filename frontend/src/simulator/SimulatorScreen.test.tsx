@@ -18,8 +18,9 @@ import { SimulatorScreen, type RaceRequest } from './SimulatorScreen.tsx'
 
 const JEDDAH = {
   ...RACE,
-  session_key: 9480,
-  date_start: '2024-03-09T17:00:00Z',
+  session_key: 7779,
+  date_start: '2023-03-19T17:00:00Z',
+  year: 2023,
   meeting_name: 'Saudi Arabian Grand Prix',
   circuit_short_name: 'Jeddah',
   country_name: 'Saudi Arabia',
@@ -27,20 +28,20 @@ const JEDDAH = {
 } as const
 
 const API: Record<string, Route> = {
-  'GET /api/races': () => json([RACE, JEDDAH]),
+  'GET /api/races': () => json([JEDDAH, RACE]),
   'GET /api/races/9472': () => json(RACE_MODEL),
   'GET /api/sessions/9472': () => json(ENTRY),
-  'GET /api/races/9480': () =>
+  'GET /api/races/7779': () =>
     json({
       ...RACE_MODEL,
-      session_key: 9480,
+      session_key: 7779,
       race_laps: 50,
       compounds: [RACE_MODEL.compounds[1]],
       driver_numbers: [16, 99],
       pit_loss: { pit_loss_s: 21.1, stops: 3, reliable: false },
       track_temperature: null,
     }),
-  'GET /api/sessions/9480': () => json({ ...ENTRY, session_key: 9480 }),
+  'GET /api/sessions/7779': () => json({ ...ENTRY, session_key: 7779 }),
   'POST /api/simulations': () => json(SIMULATION),
 }
 
@@ -74,10 +75,10 @@ describe('SimulatorScreen', () => {
   it('opens on the race another screen asked for', async () => {
     renderScreen(API, { sessionKey: JEDDAH.session_key })
 
-    expect(await screen.findByRole('combobox', { name: 'Race' })).toHaveValue('9480')
+    expect(await screen.findByRole('combobox', { name: 'Race' })).toHaveValue('7779')
   })
 
-  it('opens on the first race when the race asked for is not calibrated', async () => {
+  it('opens on the latest race with a pit loss when the race asked for is not calibrated', async () => {
     renderScreen(API, { sessionKey: 1 })
 
     expect(await screen.findByRole('combobox', { name: 'Race' })).toHaveValue('9472')
@@ -91,20 +92,20 @@ describe('SimulatorScreen', () => {
 
     ask({ sessionKey: JEDDAH.session_key })
 
-    expect(race).toHaveValue('9480')
+    expect(race).toHaveValue('7779')
   })
 
   it('keeps the chosen race when a race asked for is not calibrated', async () => {
     const { ask } = renderScreen()
     const race = await screen.findByRole('combobox', { name: 'Race' })
-    fireEvent.change(race, { target: { value: '9480' } })
+    fireEvent.change(race, { target: { value: '7779' } })
 
     ask({ sessionKey: 1 })
 
-    expect(race).toHaveValue('9480')
+    expect(race).toHaveValue('7779')
   })
 
-  it('opens on the first calibrated race with its model', async () => {
+  it('opens on the latest race with a pit loss, with its model', async () => {
     renderScreen()
 
     const model = within(await screen.findByRole('complementary', { name: "The race's model" }))
@@ -118,6 +119,29 @@ describe('SimulatorScreen', () => {
       'Soft tyres of 1 to 20 laps',
       'Hard tyres of 1 to 29 laps',
     ])
+  })
+
+  it('opens on the latest race whose pit loss was measured', async () => {
+    renderScreen({
+      ...API,
+      'GET /api/races': () => json([JEDDAH, { ...RACE, pit_loss_measured: false }]),
+    })
+
+    expect(await screen.findByRole('combobox', { name: 'Race' })).toHaveValue('7779')
+  })
+
+  it('opens on the latest race when no pit loss was measured', async () => {
+    const unmeasured = { pit_loss_measured: false }
+    renderScreen({
+      ...API,
+      'GET /api/races': () =>
+        json([
+          { ...JEDDAH, ...unmeasured },
+          { ...RACE, ...unmeasured },
+        ]),
+    })
+
+    expect(await screen.findByRole('combobox', { name: 'Race' })).toHaveValue('9472')
   })
 
   it('says when no stop of the race could be measured', async () => {
@@ -160,7 +184,7 @@ describe('SimulatorScreen', () => {
     await screen.findByRole('complementary', { name: "The race's model" })
 
     fireEvent.change(screen.getByRole('combobox', { name: 'Race' }), {
-      target: { value: '9480' },
+      target: { value: '7779' },
     })
 
     const model = within(await screen.findByRole('complementary', { name: "The race's model" }))
@@ -168,7 +192,7 @@ describe('SimulatorScreen', () => {
     expect(model.getByText('21.100 s over 3 stops, not reliable')).toBeInTheDocument()
     expect(model.getByText('not recorded')).toBeInTheDocument()
     expect(await screen.findByRole('option', { name: '99 Car 99' })).toBeInTheDocument()
-    expect(paths(requests)).toContain('GET /api/races/9480')
+    expect(paths(requests)).toContain('GET /api/races/7779')
     expect((await strategy(1)).getByText('50 / 50 laps')).toBeInTheDocument()
   })
 
@@ -442,7 +466,7 @@ describe('SimulatorScreen', () => {
     await vi.waitFor(() => expect(paths(requests)).toContain('GET /api/races/9472'))
 
     fireEvent.change(await screen.findByRole('combobox', { name: 'Race' }), {
-      target: { value: '9480' },
+      target: { value: '7779' },
     })
 
     const model = within(await screen.findByRole('complementary', { name: "The race's model" }))
