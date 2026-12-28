@@ -31,7 +31,6 @@ from tests.synthetic_race import (
     flag_row,
     lap,
     lap_start,
-    pit,
     race_control,
     stint,
     synthetic_race,
@@ -119,9 +118,8 @@ def test_a_pit_out_lap_is_excluded() -> None:
     assert reason(rows, 1, 31) == ExclusionReason.PIT_OUT_LAP
 
 
-def test_the_lap_a_driver_pits_on_is_excluded_and_not_the_next_drivers() -> None:
-    rows = synthetic_race()
-    rows.pits.append(pit(1, 20))
+def test_the_lap_before_a_pit_out_lap_is_excluded_and_not_the_next_drivers() -> None:
+    rows = with_lap(synthetic_race(), 1, 21, lambda one: replace(one, is_pit_out_lap=True))
 
     assert (reason(rows, 1, 20), reason(rows, 44, 20)) == (ExclusionReason.PIT_IN_LAP, None)
 

@@ -23,7 +23,7 @@ STOP_LAPS = (Decimal(90), Decimal(112), Decimal(101), Decimal(90))
 
 
 def stop(rows: Rows, driver: int, n: int, laps: tuple[Decimal, ...] = STOP_LAPS) -> Rows:
-    """A stop on lap n, with its lap before, in-lap, out-lap and lap after."""
+    """A stop on lap n, with its lap before, in-lap, out-lap and lap after, and its pit row."""
     before, in_lap, out_lap, after = laps
     rows.laps.extend([
         lap(driver, n - 1, before),
@@ -109,10 +109,6 @@ EXCLUDED = {
         with_lap(ONE_STOP, 9, lambda one: replace(one, date_start=None)),
         PitStopExclusionReason.UNTIMED_LAP,
     ),
-    "lap before is an out-lap": (
-        with_lap(ONE_STOP, 9, lambda one: replace(one, is_pit_out_lap=True)),
-        PitStopExclusionReason.NEXT_TO_ANOTHER_STOP,
-    ),
     "neutralised in-lap": (neutralised_on(ONE_STOP, 10), PitStopExclusionReason.NEUTRALISED),
     "neutralised lap after": (neutralised_on(ONE_STOP, 12), PitStopExclusionReason.NEUTRALISED),
 }
@@ -143,13 +139,24 @@ def test_two_stops_within_two_laps_are_not_measured(other_stop_lap: int) -> None
     )
 
 
-def test_a_stop_two_laps_after_another_is_not_measured_when_its_out_lap_is_not_flagged() -> None:
-    rows = race_of_driver_1((8, 10))
-    rows.laps = [replace(one, is_pit_out_lap=False) for one in rows.laps]
+def test_a_stop_is_read_from_its_out_lap_when_the_race_has_no_pit_rows() -> None:
+    rows = replace(ONE_STOP, pits=[])
 
-    assert measure_pit_loss(rows) == PitLossMeasurement(
-        None, (PitStopExclusion(PitStopExclusionReason.NEXT_TO_ANOTHER_STOP, 2),)
-    )
+    assert measure_pit_loss(rows) == measure_pit_loss(ONE_STOP)
+
+
+def test_a_start_from_the_pit_lane_is_not_a_stop() -> None:
+    rows = race_of_driver_1(())
+    rows.laps = [replace(one, is_pit_out_lap=one.lap_number == 1) for one in rows.laps]
+
+    assert measure_pit_loss(rows) == PitLossMeasurement(None, ())
+
+
+def test_a_pit_row_without_an_out_lap_is_not_a_stop() -> None:
+    rows = race_of_driver_1(())
+    rows.pits = [pit(1, 10)]
+
+    assert measure_pit_loss(rows) == PitLossMeasurement(None, ())
 
 
 def test_a_stop_on_lap_3_is_measured_against_lap_2() -> None:
@@ -165,7 +172,7 @@ def test_two_stops_three_laps_apart_are_both_measured() -> None:
 def test_a_stop_far_from_the_next_is_measured_and_the_exclusions_keep_their_order() -> None:
     rows = stop(stop(Rows(), 1, 10), 1, 20, (Decimal(90), Decimal(110), Decimal(100), Decimal(90)))
     rows = neutralised_on(rows, 21)
-    rows.pits.append(pit(44, 2))
+    rows = stop(rows, 44, 2)
 
     assert measure_pit_loss(rows) == PitLossMeasurement(
         PitLoss(Decimal("33.000"), 1),
@@ -203,6 +210,5 @@ def test_a_drivers_pace_and_the_row_order_do_not_move_the_pit_loss(
         for one in rows.laps
     ]
     laps = data.draw(st.permutations(shifted))
-    pits = data.draw(st.permutations(rows.pits))
 
-    assert measure_pit_loss(replace(rows, laps=laps, pits=pits)) == expected
+    assert measure_pit_loss(replace(rows, laps=laps)) == expected

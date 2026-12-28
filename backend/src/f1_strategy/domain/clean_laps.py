@@ -18,7 +18,6 @@ from f1_strategy.domain.clean import (
     Flag,
     FlagScope,
     Lap,
-    Pit,
     RaceControl,
     RaceControlCategory,
     Stint,
@@ -107,8 +106,6 @@ class RaceRows(Protocol):
     @property
     def stints(self) -> Sequence[Stint]: ...
     @property
-    def pits(self) -> Sequence[Pit]: ...
-    @property
     def race_control(self) -> Sequence[RaceControl]: ...
     @property
     def weather(self) -> Sequence[Weather]: ...
@@ -128,7 +125,7 @@ def lap_verdicts(rows: RaceRows) -> tuple[LapVerdict, ...]:
     neutralisations = neutralisation_windows(rows.race_control)
     race = _Race(
         TyreLookup(rows.stints),
-        frozenset((pit.driver_number, pit.lap_number) for pit in rows.pits),
+        pit_in_laps(laps),
         frozenset(_key(lap) for lap in laps if overlaps_any(lap, neutralisations)),
         rain_windows(rows.weather),
     )
@@ -141,6 +138,18 @@ def lap_verdicts(rows: RaceRows) -> tuple[LapVerdict, ...]:
         verdicts, _driver, ExclusionReason.DRIVER_TOO_FEW_LAPS, MIN_DRIVER_CLEAN_LAPS
     )
     return tuple(verdicts)
+
+
+def pit_in_laps(laps: Iterable[Lap]) -> frozenset[tuple[int, int]]:
+    """The (driver, lap) of every lap a driver ended in the pit lane: the lap before each pit
+    out-lap. The laps are the only source of stops: OpenF1 has no pit rows at all for the first
+    six races of 2023, whose laps still flag every out-lap (issue #89). An out-lap on lap 1 is a
+    start from the pit lane, not a stop."""
+    return frozenset(
+        (lap.driver_number, lap.lap_number - 1)
+        for lap in laps
+        if lap.is_pit_out_lap and lap.lap_number > 1
+    )
 
 
 def neutralisation_windows(race_control: Sequence[RaceControl]) -> tuple[Window, ...]:

@@ -71,7 +71,7 @@ interface SimulatorProps {
 }
 
 function Simulator({ client, races, request }: Readonly<SimulatorProps>) {
-  const [chosen, setChosen] = useState<Race>(() => requested(races, request) ?? races[0])
+  const [chosen, setChosen] = useState<Race>(() => requested(races, request) ?? opening(races))
   const [handled, setHandled] = useState(request)
   if (request !== handled) {
     setHandled(request)
@@ -107,6 +107,12 @@ function Simulator({ client, races, request }: Readonly<SimulatorProps>) {
       <RaceSetup key={chosen.session_key} client={client} race={chosen} />
     </div>
   )
+}
+
+/** The latest race whose pit loss was measured, so a first strategy with a stop simulates; the
+ * latest race when none was. */
+function opening(races: readonly [Race, ...Race[]]): Race {
+  return races.findLast((race) => race.pit_loss_measured) ?? races.at(-1) ?? races[0]
 }
 
 /** Undefined when nothing was asked, or the race asked for is not calibrated. */

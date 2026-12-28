@@ -11,6 +11,7 @@ RACE_FIELDS = {
     "circuit_short_name": "Sakhir",
     "country_name": "Bahrain",
     "race_laps": 10,
+    "pit_loss_measured": True,
 }
 
 

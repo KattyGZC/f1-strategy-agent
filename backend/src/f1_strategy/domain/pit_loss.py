@@ -1,6 +1,7 @@
 """The time a pit stop costs in one race, measured on its own stops (ADR 0015).
 
-Every function here is pure. A stop on lap n (its in-lap; lap n + 1 is its out-lap) costs
+Every function here is pure. A stop is read from the laps: lap n + 1 is flagged as a pit out-lap,
+so lap n is its in-lap. It costs
 
     (lap n + lap n + 1) - (lap n - 1 + lap n + 2)
 
@@ -13,8 +14,14 @@ from decimal import Decimal
 from enum import StrEnum
 from statistics import median
 
-from f1_strategy.domain.clean import Lap, Pit
-from f1_strategy.domain.clean_laps import RaceRows, Window, neutralisation_windows, overlaps_any
+from f1_strategy.domain.clean import Lap
+from f1_strategy.domain.clean_laps import (
+    RaceRows,
+    Window,
+    neutralisation_windows,
+    overlaps_any,
+    pit_in_laps,
+)
 
 PIT_LOSS_STEP = Decimal("0.001")
 # Below it a race still has its pit loss, marked as not reliable (ADR 0015).
@@ -63,13 +70,13 @@ class _Race:
 def measure_pit_loss(rows: RaceRows) -> PitLossMeasurement:
     race = _Race(
         {(lap.driver_number, lap.lap_number): lap for lap in rows.laps},
-        frozenset((pit.driver_number, pit.lap_number) for pit in rows.pits),
+        pit_in_laps(rows.laps),
         neutralisation_windows(rows.race_control),
     )
     losses: list[Decimal] = []
     excluded: Counter[PitStopExclusionReason] = Counter()
-    for pit in rows.pits:
-        verdict = _stop_loss(pit, race)
+    for driver, in_lap in sorted(race.pit_laps):
+        verdict = _stop_loss(driver, in_lap, race)
         if isinstance(verdict, PitStopExclusionReason):
             excluded[verdict] += 1
         else:
@@ -86,9 +93,9 @@ def measure_pit_loss(rows: RaceRows) -> PitLossMeasurement:
     )
 
 
-def _stop_loss(pit: Pit, race: _Race) -> Decimal | PitStopExclusionReason:
-    """The stop's loss, or the first reason in `PitStopExclusionReason` order that excludes it."""
-    driver, n = pit.driver_number, pit.lap_number
+def _stop_loss(driver: int, n: int, race: _Race) -> Decimal | PitStopExclusionReason:
+    """The loss of the stop on lap n, or the first reason in `PitStopExclusionReason` order that
+    excludes it."""
     if n - 1 <= 1:
         return PitStopExclusionReason.REFERENCE_IS_FIRST_LAP
     found = [race.laps.get((driver, number)) for number in (n - 1, n, n + 1, n + 2)]
@@ -99,14 +106,9 @@ def _stop_loss(pit: Pit, race: _Race) -> Decimal | PitStopExclusionReason:
     timed = [duration for duration in durations if duration is not None]
     if len(timed) < len(laps):
         return PitStopExclusionReason.UNTIMED_LAP
-    if _next_to_another_stop(driver, n, laps[0], race):
+    if any((driver, lap) in race.pit_laps for lap in (n - 2, n - 1, n + 1, n + 2)):
         return PitStopExclusionReason.NEXT_TO_ANOTHER_STOP
     if any(overlaps_any(lap, race.neutralisations) for lap in laps):
         return PitStopExclusionReason.NEUTRALISED
     before, in_lap, out_lap, after = timed
     return in_lap + out_lap - before - after
-
-
-def _next_to_another_stop(driver: int, n: int, before: Lap, race: _Race) -> bool:
-    neighbours = (n - 2, n - 1, n + 1, n + 2)
-    return before.is_pit_out_lap or any((driver, lap) in race.pit_laps for lap in neighbours)

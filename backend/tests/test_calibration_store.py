@@ -125,11 +125,10 @@ async def test_a_snapshot_holds_the_race_rows_and_their_hash(
     assert snapshot is not None
     assert snapshot.clean_output_hash == FINGERPRINT.clean_output_hash
     assert (
-        snapshot.rows.laps, snapshot.rows.stints, snapshot.rows.pits,
-        snapshot.rows.race_control, snapshot.rows.weather,
+        snapshot.rows.laps, snapshot.rows.stints, snapshot.rows.race_control,
+        snapshot.rows.weather,
     ) == (
-        RACE_SESSION.laps, RACE_SESSION.stints, RACE_SESSION.pits,
-        RACE_SESSION.race_control, RACE_SESSION.weather,
+        RACE_SESSION.laps, RACE_SESSION.stints, RACE_SESSION.race_control, RACE_SESSION.weather,
     )  # fmt: skip
 
 
@@ -318,8 +317,20 @@ async def test_the_calibrated_races_are_listed_with_their_meeting(
             circuit_short_name=meeting.circuit_short_name,
             country_name=meeting.country_name,
             race_laps=CALIBRATION.race_laps,
+            pit_loss_measured=True,
         ),
     )
+
+
+@pytest.mark.anyio
+async def test_a_race_without_a_pit_loss_is_listed_as_not_measured(
+    store: PostgresCalibrationStore, pool: Pool
+) -> None:
+    await store.save(RACE_KEY, FINGERPRINT, replace(CALIBRATION, pit_loss=None), NOW)
+
+    [race] = await PostgresCalibratedRaces(pool).races()
+
+    assert not race.pit_loss_measured
 
 
 @pytest.mark.anyio
