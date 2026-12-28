@@ -24,6 +24,10 @@ class RaceResponse(BaseModel):
     circuit_short_name: str
     country_name: str
     race_laps: int
+    pit_loss_measured: bool = Field(
+        description="False when no stop of the race could be measured: it rejects every strategy"
+        " with a stop"
+    )
 
 
 class CompoundResponse(BaseModel):

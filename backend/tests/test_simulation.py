@@ -25,6 +25,7 @@ RACE = CalibratedRace(
     circuit_short_name="Sakhir",
     country_name="Bahrain",
     race_laps=CALIBRATION.race_laps,
+    pit_loss_measured=True,
 )
 DRY_RACE_NOT_MODELLED = (
     NotModelled.STANDING_START,

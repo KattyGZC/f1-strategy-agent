@@ -798,6 +798,11 @@ export interface components {
             date_start: string;
             /** Meeting Name */
             meeting_name: string;
+            /**
+             * Pit Loss Measured
+             * @description False when no stop of the race could be measured: it rejects every strategy with a stop
+             */
+            pit_loss_measured: boolean;
             /** Race Laps */
             race_laps: number;
             /** Session Key */

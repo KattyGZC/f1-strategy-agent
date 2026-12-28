@@ -116,7 +116,9 @@ STORED_CALIBRATIONS_QUERY = """
 # A race has a `calibration` row only while its run is calibrated: every save deletes it first.
 CALIBRATED_RACES_QUERY = """
     SELECT s.session_key, s.date_start, m.year, m.meeting_name, m.circuit_short_name,
-        m.country_name, c.race_laps
+        m.country_name, c.race_laps,
+        EXISTS (SELECT FROM calibration_pit_loss p WHERE p.session_key = c.session_key)
+            AS pit_loss_measured
     FROM calibration c JOIN session s USING (session_key) JOIN meeting m USING (meeting_key)
     ORDER BY s.date_start, s.session_key
 """

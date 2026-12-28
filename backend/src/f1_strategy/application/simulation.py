@@ -30,6 +30,7 @@ class CalibratedRace:
     circuit_short_name: str
     country_name: str
     race_laps: int
+    pit_loss_measured: bool
 
 
 @dataclass(frozen=True)
