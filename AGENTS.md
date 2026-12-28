@@ -14,7 +14,7 @@ It ships to production from a monorepo with continuous deployment (ADR 0003). It
 
 ## Status
 
-Rebuild in progress. The first MVP (February 2026) was removed in phase 0; it stays in git history before that change. The audit that motivated the rebuild is in `docs/devlog/2026-10-26-01-audit-and-agent-setup.md`.
+The rebuild is done: phases 0 to 7 below. The first MVP (February 2026) was removed in phase 0; it stays in git history before that change. The audit that motivated the rebuild is in `docs/devlog/2026-10-26-01-audit-and-agent-setup.md`.
 
 Done:
 
@@ -28,9 +28,9 @@ Done:
 
 6. **Assistant.** `POST /api/answers` streams an answer from Claude as typed events: a bounded loop of model turns over read-only tools behind one port (ADR 0021). The tools read the clean model's races, results, stints, laps, race control and weather, run the simulator, and search the FIA Sporting Regulations, embedded per edition in pgvector with `make ingest-rules` and `make embed` (ADR 0024). Every citation names a row, an article or a simulation a tool returned in that answer. Each answer is told the seasons held, the prose of a turn that calls tools is discarded, and each result reads as labelled values with their units. Limits, a daily and monthly budget in Redis, the threat model and the answer log: ADR 0022; the budget's own persistent Redis: ADR 0029; the API and the tools: ADR 0023. The Assistant tab streams the steps, the prose and the citations, and replays a recorded answer while paused. `make assistant-eval` grades 21 golden questions against the real model by code; the run of 2026-12-13 met success criteria 1 to 7 of the spec, and tests and `make check` hold 8 to 11.
 
-Next, in order. Each phase is planned in the session that starts it and recorded in the devlog. A phase that spans more than a few sessions keeps its plan in `docs/specs/phase-N-plan.md`, and each pull request ticks its task there.
+7. **Production.** The stack runs on one DigitalOcean server at https://fanf1strategy.jakoda.app (ADR 0026). CI builds images tagged by commit; every commit on `main` whose CI passed is deployed over SSH, migrated, smoke tested through the public address and rolled back on failure, and each release keeps its own `infra/` (`infra/server/release.sh`). Caddy serves HTTPS in front of nginx, which reads the visitor's address from it (ADR 0027). A systemd timer refreshes the season in progress every Monday on the deployed commit, under the deploy's lock (ADR 0028). The assistant's budget lives in a Redis that writes to disk (ADR 0029). Alloy ships logs and metrics to Grafana Cloud, where dashboards, a synthetic check and alert rules mail the author (ADR 0030). Every season from 2023 was loaded on the server once, in 7584 s; checkpoint D checked the spec's twelve success criteria on the live address (devlog 2026-12-28-01).
 
-7. **Production.** Deploy on merge, observability, a public demo.
+Next: no phase is planned. Work continues from the open issues; a new phase starts with its spec in `docs/specs/` and is planned in the session that starts it.
 
 Update this section in the change that closes a phase.
 
