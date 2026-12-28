@@ -74,6 +74,7 @@ Entries are written with the `devlog` skill (`.claude/skills/devlog/`) at the en
 | 2026-12-27 | [01. The container memory rule reads anonymous memory](2026-12-27-01-container-memory-reads-anonymous-memory.md) |
 | 2026-12-27 | [02. Phase 7 T14: the weekly timer and the refresh's alerts](2026-12-27-02-refresh-timer.md) |
 | 2026-12-27 | [03. Phase 7 T14: the first full load on the server](2026-12-27-03-first-full-load.md) |
+| 2026-12-28 | [01. Phase 7: checkpoint D and the phase closed](2026-12-28-01-checkpoint-d-and-phase-7-closed.md) |
 
 ## Template
 

@@ -1,6 +1,6 @@
 # Spec: Phase 7, production
 
-- Status: approved by the author on 2026-12-14
+- Status: approved by the author on 2026-12-14; closed on 2026-12-28, every success criterion checked on the live address (devlog 2026-12-28-01)
 - Date: 2026-12-14
 - Decisions it leads to are recorded as ADRs; this spec does not replace them. The tasks go in a phase 7 plan once the design is settled.
 

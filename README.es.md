@@ -4,7 +4,7 @@
 
 Reproduce una carrera pasada de Fórmula 1 como si fuera en vivo, prueba estrategias de paradas sobre un modelo de neumáticos calibrado en esa carrera, y pregúntale a un asistente que responde solo con datos que consultó, citando cada uno.
 
-**En vivo:** https://fanf1strategy.jakoda.app. Lo despliega cada merge a `main`. Su base de datos todavía está vacía: las carreras aparecen después de la primera carga completa de datos en el servidor.
+**En vivo:** https://fanf1strategy.jakoda.app. Lo despliega cada merge a `main`. Tiene cada temporada desde 2023, y un job semanal mantiene al día la temporada en curso.
 
 ## Qué hace
 
@@ -64,7 +64,7 @@ Abre http://localhost:8080. `make down` lo detiene. Después de traer cambios, c
 
 ```sh
 make refresh # la temporada en curso: ingest, transform, calibrate, reglamento, embeddings, última telemetría
-make rebuild # lo mismo para cada temporada desde 2023; unos 100 minutos en un stack vacío
+make rebuild # lo mismo para cada temporada desde 2023; unas 2 horas en un stack vacío
 ```
 
 O un paso a la vez:
@@ -88,7 +88,7 @@ Pon `ASSISTANT_ENABLED=true` y una `ANTHROPIC_API_KEY` en `.env`, y corre `make 
 
 ## Producción
 
-Un servidor de DigitalOcean corre el mismo stack de compose con un override de producción: imágenes por SHA, límites de memoria y Caddy como único servicio publicado. Cada commit en `main` cuyo CI pasa lo despliega [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml): copia el `infra/` del commit al servidor, escribe el `.env` desde GitHub Secrets, migra, arranca el stack y corre el smoke test; un fallo hace rollback y hace fallar el workflow. Después aplica los dashboards, las alertas y el chequeo de disponibilidad. En el servidor, Alloy envía a Grafana Cloud los logs de cada contenedor, el journal, y la memoria y CPU del host y de los contenedores; ahí un dashboard muestra la tasa de peticiones, los errores del servidor, la latencia, el gasto diario del asistente y la memoria por contenedor, y encuentra cada línea de una petición por su id. Un chequeo sintético pide `/api/health/ready` cada minuto desde dos sondas, y sale un correo cuando el sitio está caído o no listo, al host le falta memoria o disco, o un contenedor se acerca a su límite de memoria ([ADR 0030](docs/adr/0030-grafana-cloud-watches-the-host-and-mails-the-author.md)). Cómo construir un servidor nuevo y qué secretos necesita: [docs/server.es.md](docs/server.es.md).
+Un servidor de DigitalOcean corre el mismo stack de compose con un override de producción: imágenes por SHA, límites de memoria y Caddy como único servicio publicado. Cada commit en `main` cuyo CI pasa lo despliega [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml): copia el `infra/` del commit al servidor, escribe el `.env` desde GitHub Secrets, migra, arranca el stack y corre el smoke test; un fallo hace rollback y hace fallar el workflow. Después aplica los dashboards, las alertas y el chequeo de disponibilidad, e instala el timer de systemd que refresca la temporada en curso cada lunes a las 12:00 UTC sobre el commit desplegado ([ADR 0028](docs/adr/0028-a-systemd-timer-runs-the-weekly-refresh.md)). En el servidor, Alloy envía a Grafana Cloud los logs de cada contenedor, el journal, y la memoria y CPU del host y de los contenedores; ahí un dashboard muestra la tasa de peticiones, los errores del servidor, la latencia, el gasto diario del asistente y la memoria por contenedor, y encuentra cada línea de una petición por su id. Un chequeo sintético pide `/api/health/ready` cada minuto desde dos sondas, y sale un correo cuando el sitio está caído o no listo, al host le falta memoria o disco, o un contenedor se acerca a su límite de memoria, y cuando un refresh semanal falla, una sesión espera más que su límite o ningún refresh termina bien en 8 días ([ADR 0030](docs/adr/0030-grafana-cloud-watches-the-host-and-mails-the-author.md)). Cómo construir un servidor nuevo y qué secretos necesita: [docs/server.es.md](docs/server.es.md).
 
 ## Desarrollo
 
@@ -109,7 +109,7 @@ make check   # lint, formato, tipos, reglas de capas, tests con cobertura, build
 | `make deploy-check` | `infra/deploy.sh` contra un stack de producción local: primer deploy, deploy, rollback |
 | `make release-check` | `infra/server/release.sh` conserva las releases correctas, instala el timer y espera a un refresh; `refresh-deployed.sh` corre el commit desplegado |
 | `make alloy-check` | La configuración de Alloy se lee y usa solo argumentos que sus componentes tienen |
-| `make grafana-check` | Cada regla de alerta resuelve y su PromQL se lee bien; los dashboards y las alertas se aplican, y se vuelven a aplicar, en un Grafana desechable |
+| `make grafana-check` | Cada regla de alerta resuelve y su PromQL y LogQL se leen bien; los dashboards y las alertas se aplican, y se vuelven a aplicar, en un Grafana desechable |
 | `make grafana-apply` | Los dashboards y las alertas al stack de `GRAFANA_URL`; lo corre el deploy |
 | `make synthetic-apply` | El chequeo de disponibilidad a Synthetic Monitoring en `GRAFANA_SM_URL`; lo corre el deploy |
 | `make push` | Las imágenes de este commit a GitHub Container Registry; CI lo corre en `main` |

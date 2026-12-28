@@ -4,7 +4,7 @@
 
 Replay a past Formula 1 race as if it were live, test pit strategies on a tyre model calibrated on that race, and ask an assistant questions it answers only with data it looked up, citing each fact.
 
-**Live:** https://fanf1strategy.jakoda.app. Deployed by every merge to `main`. Its database is still empty: races appear after the first full data load on the server.
+**Live:** https://fanf1strategy.jakoda.app. Deployed by every merge to `main`. It holds every season from 2023, and a weekly job keeps the season in progress current.
 
 ## What it does
 
@@ -64,7 +64,7 @@ Open http://localhost:8080. `make down` stops it. After pulling changes, compare
 
 ```sh
 make refresh # the season in progress: ingest, transform, calibrate, regulations, embeddings, latest telemetry
-make rebuild # the same for every season from 2023; about 100 minutes on an empty stack
+make rebuild # the same for every season from 2023; about 2 hours on an empty stack
 ```
 
 Or one step at a time:
@@ -88,7 +88,7 @@ Set `ASSISTANT_ENABLED=true` and an `ANTHROPIC_API_KEY` in `.env`, and run `make
 
 ## Production
 
-One DigitalOcean server runs the same compose stack with a production override: images by SHA, memory caps, and Caddy as the only published service. Every commit on `main` whose CI passes is deployed by [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml): it copies the commit's `infra/` to the server, writes the `.env` from GitHub Secrets, migrates, starts the stack, and runs the smoke test; a failure rolls back and fails the workflow. Then it applies the dashboards, the alerting and the uptime check. On the server, Alloy ships every container's logs, the journal, and the host's and containers' memory and CPU to Grafana Cloud, where a dashboard shows request rate, server errors, latency, the assistant's spend per day and memory per container, and finds every line of a request by its id. A synthetic check asks `/api/health/ready` every minute from two probes, and an email goes out when the site is down or not ready, the host runs low on memory or disk, or a container nears its memory cap ([ADR 0030](docs/adr/0030-grafana-cloud-watches-the-host-and-mails-the-author.md)). How to build a new server and which secrets it needs: [docs/server.md](docs/server.md).
+One DigitalOcean server runs the same compose stack with a production override: images by SHA, memory caps, and Caddy as the only published service. Every commit on `main` whose CI passes is deployed by [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml): it copies the commit's `infra/` to the server, writes the `.env` from GitHub Secrets, migrates, starts the stack, and runs the smoke test; a failure rolls back and fails the workflow. Then it applies the dashboards, the alerting and the uptime check, and installs the systemd timer that refreshes the season in progress every Monday at 12:00 UTC on the deployed commit ([ADR 0028](docs/adr/0028-a-systemd-timer-runs-the-weekly-refresh.md)). On the server, Alloy ships every container's logs, the journal, and the host's and containers' memory and CPU to Grafana Cloud, where a dashboard shows request rate, server errors, latency, the assistant's spend per day and memory per container, and finds every line of a request by its id. A synthetic check asks `/api/health/ready` every minute from two probes, and an email goes out when the site is down or not ready, the host runs low on memory or disk, or a container nears its memory cap, and when a weekly refresh fails, a session waits past its limit or no refresh succeeds for 8 days ([ADR 0030](docs/adr/0030-grafana-cloud-watches-the-host-and-mails-the-author.md)). How to build a new server and which secrets it needs: [docs/server.md](docs/server.md).
 
 ## Develop
 
@@ -109,7 +109,7 @@ make check   # lint, format, types, layer rules, tests with coverage, build, API
 | `make deploy-check` | `infra/deploy.sh` against a local production stack: first deploy, deploy, rollback |
 | `make release-check` | `infra/server/release.sh` keeps the right releases, installs the timer and waits for a refresh; `refresh-deployed.sh` runs the deployed commit |
 | `make alloy-check` | The Alloy configuration parses and uses only arguments its components have |
-| `make grafana-check` | Every alert rule resolves and its PromQL parses; the dashboards and the alerting apply, and apply again, to a throwaway Grafana |
+| `make grafana-check` | Every alert rule resolves and its PromQL and LogQL parse; the dashboards and the alerting apply, and apply again, to a throwaway Grafana |
 | `make grafana-apply` | The dashboards and the alerting to the stack at `GRAFANA_URL`; the deploy runs it |
 | `make synthetic-apply` | The uptime check to Synthetic Monitoring at `GRAFANA_SM_URL`; the deploy runs it |
 | `make push` | This commit's images to GitHub Container Registry; CI runs it on `main` |

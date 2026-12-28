@@ -147,11 +147,11 @@ Verification: stopping the backend on the server mails the author within 5 minut
 
 Verification: the timer is listed as active; the rebuild exits 0; a race of each season replays, simulates and is answered by the assistant on the live address. Size M. Depends on T4, T11.
 
-**Checkpoint D.** Every success criterion of the spec checked on the live address. Review with the author.
+**Checkpoint D.** Every success criterion of the spec checked on the live address. Review with the author. Approved on 2026-12-28; the evidence of each criterion is in devlog 2026-12-28-01.
 
 #### T15. Close the phase
 
-- [ ] `README.md` and `README.es.md` give the public address and how the server is run; `AGENTS.md` moves phase 7 to Done and lists the new paths; the spec's status is closed.
+- [x] `README.md` and `README.es.md` give the public address and how the server is run; `AGENTS.md` moves phase 7 to Done and lists the new paths; the spec's status is closed.
 
 Verification: `make check`. Size S. Depends on T1 to T14.
 
