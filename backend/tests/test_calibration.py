@@ -6,6 +6,7 @@ import pytest
 
 from f1_strategy.application.calibration import (
     UNCHANGED_FAILURE,
+    CalibrateLoadedSeasons,
     CalibrateSeason,
     CalibrationFailed,
     CalibrationOutcome,
@@ -16,6 +17,7 @@ from f1_strategy.application.calibration import (
     Race,
     RaceOutcome,
     RaceSnapshot,
+    SeasonCalibration,
     SeasonNotTransformedError,
     StoredCalibration,
 )
@@ -40,6 +42,10 @@ class FakeStore:
     snapshots: dict[int, RaceSnapshot | None]
     saved: dict[int, tuple[Fingerprint, CalibrationResult]] = field(default_factory=dict)
     listed_hashes: dict[int, str] = field(default_factory=dict)
+    held_seasons: tuple[int, ...] = (2024,)
+
+    async def seasons(self) -> tuple[int, ...]:
+        return self.held_seasons
 
     async def races(self, year: int) -> tuple[Race, ...]:
         assert year == 2024
@@ -204,6 +210,27 @@ async def test_a_race_removed_while_the_season_is_calibrated_is_gone() -> None:
 async def test_a_season_with_no_race_in_the_clean_model_fails() -> None:
     with pytest.raises(SeasonNotTransformedError, match="no race of 2024 is in the clean model"):
         await run(FakeStore({}))
+
+
+@pytest.mark.anyio
+async def test_every_loaded_season_is_calibrated_then_found_unchanged() -> None:
+    store = FakeStore({RACE_KEY: snapshot(synthetic_race())})
+    calibrate_seasons = CalibrateLoadedSeasons(store)
+
+    first, second = await calibrate_seasons(NOW), await calibrate_seasons(NOW)
+
+    calibrated = RaceOutcome(RACE_KEY, CalibrationOutcome.CALIBRATED)
+    unchanged = RaceOutcome(RACE_KEY, CalibrationOutcome.UNCHANGED)
+    assert first == (SeasonCalibration(2024, CalibrationReport((calibrated,))),)
+    assert second == (SeasonCalibration(2024, CalibrationReport((unchanged,))),)
+
+
+@pytest.mark.anyio
+async def test_a_clean_model_without_a_season_calibrates_nothing() -> None:
+    store = FakeStore({RACE_KEY: snapshot(synthetic_race())}, held_seasons=())
+
+    assert await CalibrateLoadedSeasons(store)(NOW) == ()
+    assert store.saved == {}
 
 
 def test_the_report_counts_each_outcome() -> None:

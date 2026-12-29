@@ -73,6 +73,10 @@ type CalibrationResult = Calibration | NotCalibrated | CalibrationFailed
 
 
 class CalibrationStore(Protocol):
+    async def seasons(self) -> tuple[int, ...]:
+        """The seasons that hold a loaded Grand Prix, the earliest first."""
+        ...
+
     async def races(self, year: int) -> tuple[Race, ...]:
         """The season's loaded Grand Prix races, by session key."""
         ...
@@ -142,6 +146,27 @@ class CalibrateSeason:
         if isinstance(result, NotCalibrated):
             return RaceOutcome(key, CalibrationOutcome.NOT_CALIBRATED, result.reason)
         return RaceOutcome(key, CalibrationOutcome.FAILED, result.message)
+
+
+@dataclass(frozen=True)
+class SeasonCalibration:
+    year: int
+    report: CalibrationReport
+
+
+class CalibrateLoadedSeasons:
+    """Every season the clean model holds, so a new `CALIBRATION_VERSION` reaches each of them
+    and an unchanged one finds every race unchanged (ADR 0028, issue #93)."""
+
+    def __init__(self, store: CalibrationStore) -> None:
+        self._store = store
+
+    async def __call__(self, now: datetime) -> tuple[SeasonCalibration, ...]:
+        calibrate_season = CalibrateSeason(self._store)
+        seasons = await self._store.seasons()
+        return tuple(
+            [SeasonCalibration(year, await calibrate_season(year, now)) for year in seasons]
+        )
 
 
 def _calibrated(rows: RaceRows) -> CalibrationResult:

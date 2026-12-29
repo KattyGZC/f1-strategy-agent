@@ -158,9 +158,9 @@ transform:
 	$(if $(YEAR),,$(error YEAR is required, e.g. make transform YEAR=2024))
 	$(CLI) transform --year $(YEAR)
 
+# Every loaded season, or YEAR's alone.
 calibrate:
-	$(if $(YEAR),,$(error YEAR is required, e.g. make calibrate YEAR=2024))
-	$(CLI) calibrate --year $(YEAR)
+	$(CLI) calibrate $(if $(YEAR),--year $(YEAR))
 
 refresh:
 	sh infra/refresh.sh "$(CLI)"

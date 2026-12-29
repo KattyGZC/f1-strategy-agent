@@ -108,6 +108,11 @@ RACES_QUERY = """
     FROM session s JOIN meeting m USING (meeting_key) JOIN transform_run r USING (session_key)
     WHERE m.year = %s AND s.session_name = %s ORDER BY s.session_key
 """
+LOADED_SEASONS_QUERY = """
+    SELECT DISTINCT m.year
+    FROM session s JOIN meeting m USING (meeting_key) JOIN transform_run r USING (session_key)
+    WHERE s.session_name = %s ORDER BY m.year
+"""
 RACE_HASH_QUERY = "SELECT loaded_output_hash FROM transform_run WHERE session_key = %s"
 STORED_CALIBRATIONS_QUERY = """
     SELECT session_key, status, clean_output_hash, calibration_version
@@ -607,6 +612,12 @@ class RaceRows:
 class PostgresCalibrationStore:
     def __init__(self, pool: Pool) -> None:
         self._pool = pool
+
+    async def seasons(self) -> tuple[int, ...]:
+        async with self._pool.connection() as connection:
+            await _register_enums(connection, CATALOG_ENUM_TYPES)
+            cursor = await connection.execute(LOADED_SEASONS_QUERY, [SessionName.GRAND_PRIX])
+            return tuple(int(year) for (year,) in await cursor.fetchall())
 
     async def races(self, year: int) -> tuple[Race, ...]:
         async with self._pool.connection() as connection:

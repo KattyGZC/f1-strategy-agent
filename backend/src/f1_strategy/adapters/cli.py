@@ -35,6 +35,7 @@ from f1_strategy.adapters.rules_manifest import (
 )
 from f1_strategy.adapters.settings import Settings
 from f1_strategy.application.calibration import (
+    CalibrateLoadedSeasons,
     CalibrateSeason,
     CalibrationOutcome,
     CalibrationReport,
@@ -178,7 +179,9 @@ def _ingestion_commands(commands: "argparse._SubParsersAction[argparse.ArgumentP
     calibrate = commands.add_parser(
         "calibrate", help="calibrate the lap-time model of each race of a transformed season"
     )
-    calibrate.add_argument("--year", type=int, required=True)
+    calibrate.add_argument(
+        "--year", type=int, help="default: every season that holds a loaded Grand Prix"
+    )
     calibrate.set_defaults(command=_calibrate, failure="calibration")
 
 
@@ -344,11 +347,24 @@ async def _calibrate(
         connect_timeout_s=settings.postgres_connect_timeout_s,
     )
     async with pool:
-        report = await CalibrateSeason(PostgresCalibrationStore(pool))(args.year, clock())
-    print(_calibration_summary(report))
+        store = PostgresCalibrationStore(pool)
+        if args.year is not None:
+            report = await CalibrateSeason(store)(args.year, clock())
+            print(_calibration_summary(report))
+            _print_failures(report)
+            return 1 if report.failures else 0
+        seasons = await CalibrateLoadedSeasons(store)(clock())
+    if not seasons:
+        print("no season holds a loaded Grand Prix")
+    for season in seasons:
+        print(f"{season.year}: {_calibration_summary(season.report)}")
+        _print_failures(season.report)
+    return 1 if any(season.report.failures for season in seasons) else 0
+
+
+def _print_failures(report: CalibrationReport) -> None:
     for failure in report.failures:
         print(f"race {failure.session_key} failed: {failure.error}", file=sys.stderr)
-    return 1 if report.failures else 0
 
 
 async def _ingest_rules(
