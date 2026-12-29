@@ -452,6 +452,54 @@ def test_calibrate_fits_the_transformed_races_then_finds_nothing_to_do(
     ]
 
 
+def test_calibrate_without_a_year_sweeps_every_loaded_season(
+    mongo_uri: str, clean_database: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    store_raw(mongo_uri, clean_database)
+    run(["transform", "--year", "2024"])
+    capsys.readouterr()
+
+    exit_codes = [run(["calibrate"]), run(["calibrate"])]
+
+    assert exit_codes == [0, 0]
+    assert capsys.readouterr().out.splitlines() == [
+        "2024: calibrated 1 races: 0 calibrated, 1 not_calibrated, 0 unchanged, 0 still_failing, "
+        "0 failed, 0 gone",
+        "2024: calibrated 1 races: 0 calibrated, 0 not_calibrated, 1 unchanged, 0 still_failing, "
+        "0 failed, 0 gone",
+    ]
+
+
+@pytest.mark.usefixtures("clean_database")
+def test_calibrate_without_a_year_on_an_empty_clean_model_does_nothing(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    exit_code = run(["calibrate"])
+
+    assert exit_code == 0
+    assert capsys.readouterr().out == "no season holds a loaded Grand Prix\n"
+
+
+def test_calibrate_without_a_year_exits_1_naming_each_failed_race(
+    mongo_uri: str, clean_database: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    store_raw(mongo_uri, clean_database, unknown_safety_car=True)
+    run(["transform", "--year", "2024"])
+    capsys.readouterr()
+
+    exit_code = run(["calibrate"])
+
+    output = capsys.readouterr()
+    assert exit_code == 1
+    assert output.out == (
+        "2024: calibrated 1 races: 0 calibrated, 0 not_calibrated, 0 unchanged, 0 still_failing, "
+        "1 failed, 0 gone\n"
+    )
+    assert output.err == (
+        "race 9472 failed: race_control seq 0: safety car message 'SAFETY CAR STAYING OUT'\n"
+    )
+
+
 @pytest.mark.usefixtures("clean_database")
 def test_calibrate_of_a_season_not_transformed_exits_1(capsys: pytest.CaptureFixture[str]) -> None:
     exit_code = run(["calibrate", "--year", "2024"])

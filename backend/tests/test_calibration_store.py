@@ -117,6 +117,20 @@ async def test_the_races_of_a_season_are_its_loaded_grand_prix(
 
 
 @pytest.mark.anyio
+async def test_the_seasons_are_those_with_a_loaded_grand_prix(
+    store: PostgresCalibrationStore,
+) -> None:
+    assert await store.seasons() == (2024,)
+
+
+@pytest.mark.anyio
+async def test_a_season_with_only_its_qualifying_loaded_is_not_listed(pool: Pool) -> None:
+    await load(pool, clean_session(sample(QUALIFYING).raw()))
+
+    assert await PostgresCalibrationStore(pool).seasons() == ()
+
+
+@pytest.mark.anyio
 async def test_a_snapshot_holds_the_race_rows_and_their_hash(
     store: PostgresCalibrationStore,
 ) -> None:

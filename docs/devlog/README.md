@@ -77,6 +77,7 @@ Entries are written with the `devlog` skill (`.claude/skills/devlog/`) at the en
 | 2026-12-28 | [01. Phase 7: checkpoint D and the phase closed](2026-12-28-01-checkpoint-d-and-phase-7-closed.md) |
 | 2026-12-28 | [02. Pit stops from the out-laps (#89)](2026-12-28-02-pit-stops-from-out-laps.md) |
 | 2026-12-29 | [01. The assistant's stops from the out-laps (#94)](2026-12-29-01-driver-strategy-stops-from-out-laps.md) |
+| 2026-12-29 | [02. Every loaded season calibrated by the refresh and the deploy (#93)](2026-12-29-02-calibrate-every-loaded-season.md) |
 
 ## Template
 

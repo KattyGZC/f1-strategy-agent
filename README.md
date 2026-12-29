@@ -74,7 +74,7 @@ Or one step at a time:
 | `make ingest YEAR=2024` | Raw OpenF1 data of a season's settled sessions; about 20 minutes per season |
 | `make ingest-telemetry` | Car telemetry of the latest Grand Prix (`SESSION=<key>` for another); only one session is kept ([ADR 0007](docs/adr/0007-telemetry-of-the-latest-grand-prix.md)) |
 | `make transform YEAR=2024` | The clean PostgreSQL model of what was ingested; about a minute per season |
-| `make calibrate YEAR=2024` | The lap-time model and pit loss of each race; a few seconds per season |
+| `make calibrate` | The lap-time model and pit loss of each race of every loaded season, or of `YEAR=2024` alone; a race that did not change is skipped |
 | `make ingest-rules YEAR=2024` | The season's FIA Sporting Regulations, checked against the manifest's SHA-256 |
 | `make embed YEAR=2024` | The regulations split by article and embedded with Voyage AI |
 
