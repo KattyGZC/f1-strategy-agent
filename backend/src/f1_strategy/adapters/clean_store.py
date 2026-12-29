@@ -315,6 +315,7 @@ class DriverRace:
     race: RaceHeader
     driver: DriverSession | None
     stints: tuple[Stint, ...]
+    laps: tuple[Lap, ...]
     pits: tuple[Pit, ...]
 
 
@@ -754,6 +755,7 @@ class PostgresRaceFacts:
                 race,
                 driver=drivers[0] if drivers else None,
                 stints=await read(Stint, "stint", "stint_number"),
+                laps=await read(Lap, "lap", "lap_number"),
                 pits=await read(Pit, "pit", "lap_number"),
             )
 

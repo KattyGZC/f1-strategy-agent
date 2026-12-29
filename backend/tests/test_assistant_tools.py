@@ -53,6 +53,7 @@ from f1_strategy.domain.clean import (
     CleanSession,
     Compound,
     Lap,
+    Pit,
     RaceControl,
     SessionResult,
     StartingGrid,
@@ -463,21 +464,39 @@ async def test_race_results_reject_a_session_the_clean_model_lacks(
     assert await RaceResults(facts, MAX_ROWS).run(arguments) == Rejected(message)
 
 
-@pytest.mark.anyio
-async def test_driver_strategy_gives_the_driver_stints_then_pit_stops(
-    facts: PostgresRaceFacts,
-) -> None:
-    result = await DriverStrategy(facts, MAX_ROWS).run(
-        {"session_key": RACE_KEY, "driver_number": 1}
-    )
+PIT_LANE_START, RACE_PACE_LAP = 1, 25
+STOP_LAPS = (17, 18, 37, 38)
+OUT_LAPS = (PIT_LANE_START, 18, 38)
 
+
+def with_stops(session: CleanSession, pits: tuple[Pit, ...]) -> CleanSession:
+    """The session with `pits` as its pit rows, and driver 1 starting from the pit lane, ending
+    laps 17 and 37 in it (the sample's pit rows of driver 1) and running `RACE_PACE_LAP`."""
+    others = tuple(lap for lap in session.laps if lap.driver_number != 1)
+    template = next(lap for lap in session.laps if lap.driver_number == 1)
+    numbers = sorted(
+        {lap.lap_number for lap in session.laps if lap.driver_number == 1}
+        | {RACE_PACE_LAP, *STOP_LAPS}
+    )
+    laps = tuple(
+        replace(template, lap_number=number, is_pit_out_lap=number in OUT_LAPS)
+        for number in numbers
+    )
+    return replace(session, laps=(*others, *laps), pits=pits)
+
+
+def driver_1_pits(session: CleanSession) -> tuple[Pit, ...]:
+    return tuple(pit for pit in session.pits if pit.driver_number == 1)
+
+
+def strategy_of_driver_1(laps: tuple[Lap, ...], pits: tuple[Pit, ...]) -> Found:
+    """Driver 1's stints, the laps of each stop, then the pit rows of those stops."""
     stints = [
         (1, Compound.SOFT, 1, 17, 3),
         (2, Compound.HARD, 18, 37, 0),
         (3, Compound.SOFT, 38, 57, 0),
     ]
-    pits = [pit for pit in BAHRAIN.pits if pit.driver_number == 1]
-    assert result == Found(
+    return Found(
         (
             *(
                 block(
@@ -494,6 +513,11 @@ async def test_driver_strategy_gives_the_driver_stints_then_pit_stops(
                     )
                 )
                 for number, compound, lap_start, lap_end, tyre_age in stints
+            ),
+            *(
+                block(lap_row(lap))
+                for lap in laps
+                if lap.driver_number == 1 and lap.lap_number in STOP_LAPS
             ),
             *(
                 block(
@@ -513,6 +537,48 @@ async def test_driver_strategy_gives_the_driver_stints_then_pit_stops(
         ),
         omitted_rows=0,
     )
+
+
+@pytest.mark.anyio
+async def test_driver_strategy_gives_the_stints_the_laps_of_each_stop_then_its_pit_row(
+    pool: Pool,
+) -> None:
+    session = with_stops(BAHRAIN, BAHRAIN.pits)
+    await load(pool, session)
+
+    result = await DriverStrategy(PostgresRaceFacts(pool), MAX_ROWS).run(
+        {"session_key": RACE_KEY, "driver_number": 1}
+    )
+
+    assert result == strategy_of_driver_1(session.laps, driver_1_pits(BAHRAIN))
+
+
+@pytest.mark.anyio
+async def test_driver_strategy_reads_the_stops_of_a_race_without_pit_rows(pool: Pool) -> None:
+    session = with_stops(BAHRAIN, pits=())
+    await load(pool, session)
+
+    result = await DriverStrategy(PostgresRaceFacts(pool), MAX_ROWS).run(
+        {"session_key": RACE_KEY, "driver_number": 1}
+    )
+
+    assert result == strategy_of_driver_1(session.laps, pits=())
+
+
+@pytest.mark.anyio
+async def test_driver_strategy_leaves_out_a_pit_row_no_out_lap_follows(pool: Pool) -> None:
+    stops = driver_1_pits(BAHRAIN)
+    no_out_lap = replace(
+        stops[0], lap_number=RACE_PACE_LAP, date=stops[0].date + timedelta(minutes=12)
+    )
+    session = with_stops(BAHRAIN, (*BAHRAIN.pits, no_out_lap))
+    await load(pool, session)
+
+    result = await DriverStrategy(PostgresRaceFacts(pool), MAX_ROWS).run(
+        {"session_key": RACE_KEY, "driver_number": 1}
+    )
+
+    assert result == strategy_of_driver_1(session.laps, stops)
 
 
 @pytest.mark.anyio
