@@ -58,4 +58,8 @@ sudo systemd-run --user -M deploy@ --unit f1-rebuild \
 sudo journalctl _SYSTEMD_USER_UNIT=f1-rebuild.service --follow
 ```
 
+## A new calibration version
+
+After a good deploy, `release.sh` calibrates every season that holds a loaded Grand Prix with the deployed images, and the weekly refresh does the same after its seasons' steps ([ADR 0028](adr/0028-a-systemd-timer-runs-the-weekly-refresh.md)). A race whose clean rows and `CALIBRATION_VERSION` did not change is skipped, so a deploy that keeps the version prints `unchanged` for every race. The deploy job's log holds one line per season. A calibration that fails leaves the commit live and fails the job: read the race it names, fix it, and the next deploy or refresh calibrates it again; to calibrate without waiting, start a refresh now (above).
+
 Grafana Cloud mails a failed refresh, no successful one in 8 days, and a session waiting for its raw data past `TRANSFORM_WAITING_LIMIT_H` (`infra/grafana/alerting/rules.json`).
