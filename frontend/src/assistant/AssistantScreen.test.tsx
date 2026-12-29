@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { createApiClient } from '../api/client.ts'
+import { SeenTours } from '../testTours.tsx'
 import type { components } from '../api/schema.ts'
 import {
   abortable,
@@ -39,6 +40,7 @@ function renderScreen(
       client={createApiClient(API_ORIGIN, api.fetchImpl)}
       loadExample={loadExample}
     />,
+    { wrapper: SeenTours },
   )
   return { requests: api.requests, unmount: view.unmount }
 }

@@ -1,5 +1,7 @@
-import type { Dispatch } from 'react'
+import { useId, type Dispatch } from 'react'
 
+import { TermHint } from '../guide/TermHint.tsx'
+import { tourTarget } from '../guide/tourTarget.ts'
 import { COMPOUND_LOOK } from '../look.ts'
 import { MAX_STINTS, MAX_STRATEGIES, MAX_TYRE_AGE_LAPS } from './bounds.ts'
 import {
@@ -21,7 +23,7 @@ interface Props {
 /** Each strategy's stints in order: the first starts on lap 1, the next on the lap after. */
 export function StrategyForm({ bench, compounds, dispatch }: Readonly<Props>) {
   return (
-    <div className="strategy-form">
+    <div className="strategy-form" {...tourTarget('simulator_strategies')}>
       {bench.strategies.map((strategy, index) => (
         <StrategyFields
           key={strategy.id}
@@ -120,13 +122,21 @@ function StintFields({
   onEdit,
   onRemove,
 }: Readonly<StintProps>) {
+  const compoundId = useId()
+  const tyreAgeId = useId()
   return (
     <fieldset className="stint-fields">
       <legend className="label">Stint {number}</legend>
       <span className={`tyre tyre--${COMPOUND_LOOK[stint.compound].tone}`} aria-hidden="true" />
-      <label className="field">
-        <span className="label">Compound</span>
+      <div className="field">
+        <span className="field-head">
+          <label className="label" htmlFor={compoundId}>
+            Compound
+          </label>
+          <TermHint term="compound" />
+        </span>
         <select
+          id={compoundId}
           value={stint.compound}
           onChange={(event) => {
             const compound = compounds.find((calibrated) => calibrated === event.target.value)
@@ -141,7 +151,7 @@ function StintFields({
             </option>
           ))}
         </select>
-      </label>
+      </div>
       <label className="field">
         <span className="label">Laps</span>
         <input
@@ -153,9 +163,15 @@ function StintFields({
           onChange={(event) => onEdit({ laps: event.target.value })}
         />
       </label>
-      <label className="field">
-        <span className="label">Tyre age at start</span>
+      <div className="field">
+        <span className="field-head">
+          <label className="label" htmlFor={tyreAgeId}>
+            Tyre age at start
+          </label>
+          <TermHint term="tyre_age" />
+        </span>
         <input
+          id={tyreAgeId}
           type="number"
           inputMode="numeric"
           min={0}
@@ -164,7 +180,7 @@ function StintFields({
           value={stint.tyreAge}
           onChange={(event) => onEdit({ tyreAge: event.target.value })}
         />
-      </label>
+      </div>
       {removable ? (
         <button type="button" className="link" onClick={onRemove}>
           Remove stint {number}

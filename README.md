@@ -11,6 +11,7 @@ Replay a past Formula 1 race as if it were live, test pit strategies on a tyre m
 - **Replay.** Pick a Grand Prix, a session and a speed from 1x to 60x, and watch it unfold: the timing tower (position, gap, last lap, tyre and its age), the driver you follow with sectors and speed traps, the weather, and race control messages. Pause, change the speed, or jump to any lap.
 - **Simulator.** Pick a race and a driver, build up to 4 strategies of stints (compound, laps, tyre age), and compare their total race time and a lap-by-lap chart. Each result says what the model leaves out and where it is extrapolating.
 - **Assistant.** Ask about races, results, strategies, lap times, weather or the FIA Sporting Regulations. Claude answers through read-only tools over the same data and the simulator; every number cites the row, simulation or regulation article it came from, and opening a citation shows it.
+- **Help.** Each screen has a short tour that opens on the first visit and can be taken again or skipped, the terms that need it (pit loss, tyre age, interval...) have a definition next to them, and the Help tab explains every screen, the terms and what the app does not do.
 
 Data: every Race and Qualifying session from 2023 on, from [OpenF1](https://openf1.org), and the FIA Sporting Regulations of each season.
 

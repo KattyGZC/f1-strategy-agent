@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 import { createApiClient } from '../api/client.ts'
+import { SeenTours } from '../testTours.tsx'
 import {
   API_ORIGIN,
   ENTRY,
@@ -48,7 +49,9 @@ const API: Record<string, Route> = {
 function renderScreen(routes: Record<string, Route> = API, request: RaceRequest | null = null) {
   const api = fakeApi(routes)
   const client = createApiClient(API_ORIGIN, api.fetchImpl)
-  const view = render(<SimulatorScreen client={client} request={request} />)
+  const view = render(<SimulatorScreen client={client} request={request} />, {
+    wrapper: SeenTours,
+  })
   const ask = (next: RaceRequest | null) =>
     view.rerender(<SimulatorScreen client={client} request={next} />)
   return { requests: api.requests, unmount: view.unmount, ask }

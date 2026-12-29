@@ -1,4 +1,5 @@
 import type { components } from '../api/schema.ts'
+import { TermHint } from '../guide/TermHint.tsx'
 import type { Flag } from './fold.ts'
 import { formatDate } from '../format.ts'
 import { formatClock, formatOptional } from './format.ts'
@@ -28,7 +29,9 @@ export function RaceHeader({ entry, leaderLap, trackFlag, sessionTime, link }: R
         <span className="mono big">{formatOptional(leaderLap)}</span>
       </div>
       <div className={`panel tile tile--${flag === null ? 'none' : flag.tone}`}>
-        <span className="label">Track flag</span>
+        <span className="label">
+          Track flag <TermHint term="track_flag" />
+        </span>
         <span className="big">{flag === null ? 'None yet' : flag.label}</span>
       </div>
       <div className="clock">

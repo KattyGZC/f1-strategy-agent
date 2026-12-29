@@ -394,3 +394,22 @@ export function answerStream() {
     end: () => writer?.close(),
   }
 }
+
+/** A Web Storage held in memory, so each test starts from its own. */
+export function memoryStorage(entries: Readonly<Record<string, string>> = {}): Storage {
+  const items = new Map(Object.entries(entries))
+  return {
+    get length() {
+      return items.size
+    },
+    key: (index) => [...items.keys()][index] ?? null,
+    getItem: (key) => items.get(key) ?? null,
+    setItem: (key, value) => {
+      items.set(key, value)
+    },
+    removeItem: (key) => {
+      items.delete(key)
+    },
+    clear: () => items.clear(),
+  }
+}

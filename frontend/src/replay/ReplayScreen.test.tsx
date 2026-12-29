@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 import { createApiClient } from '../api/client.ts'
+import { SeenTours } from '../testTours.tsx'
 import {
   API_ORIGIN,
   ENTRY,
@@ -45,6 +46,7 @@ function renderScreen(routes: Record<string, Route> = API) {
       onSimulate={() => {}}
       onAsk={() => {}}
     />,
+    { wrapper: SeenTours },
   )
   return { requests: api.requests, streams: streams.streams }
 }
@@ -256,6 +258,7 @@ describe('ReplayScreen', () => {
         onSimulate={() => {}}
         onAsk={() => {}}
       />,
+      { wrapper: SeenTours },
     )
     expect(screen.getByText('Loading the sessions...')).toBeInTheDocument()
 

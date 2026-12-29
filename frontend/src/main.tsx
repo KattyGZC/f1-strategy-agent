@@ -23,6 +23,7 @@ createRoot(root).render(
       apiClient={createApiClient(window.location.origin)}
       openStream={(path) => new EventSource(new URL(path, window.location.origin))}
       loadExample={exampleLoader(window.location.origin)}
+      storage={window.localStorage}
     />
   </StrictMode>,
 )

@@ -3,9 +3,14 @@ import { useState } from 'react'
 import { towerRows, type DriverTiming, type SessionDriver } from './fold.ts'
 import { formatLapTime } from '../format.ts'
 import { formatGap, formatOptional, formatPitLap } from './format.ts'
+import type { Term } from '../guide/content.ts'
+import { TermHint } from '../guide/TermHint.tsx'
+import { tourTarget } from '../guide/tourTarget.ts'
 import { TyreBadge } from './TyreBadge.tsx'
 
 type GapMode = 'interval' | 'leader'
+
+const GAP_TERM: Readonly<Record<GapMode, Term>> = { interval: 'interval', leader: 'gap_to_leader' }
 
 interface Props {
   drivers: readonly SessionDriver[]
@@ -18,10 +23,13 @@ export function TimingTower({ drivers, timings, selected, onSelect }: Readonly<P
   const [mode, setMode] = useState<GapMode>('interval')
 
   return (
-    <section className="panel tower" aria-label="Timing">
+    <section className="panel tower" aria-label="Timing" {...tourTarget('replay_tower')}>
       <div className="panel-head">
         <span className="label">Timing</span>
-        <GapToggle mode={mode} onMode={setMode} />
+        <span className="panel-tools">
+          <GapToggle mode={mode} onMode={setMode} />
+          <TermHint term={GAP_TERM[mode]} />
+        </span>
       </div>
       <table>
         <thead>

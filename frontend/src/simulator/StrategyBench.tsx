@@ -1,7 +1,9 @@
-import { useReducer, useState } from 'react'
+import { useId, useReducer, useState } from 'react'
 
 import type { ApiClient } from '../api/client.ts'
 import type { components } from '../api/schema.ts'
+import { TermHint } from '../guide/TermHint.tsx'
+import { tourTarget } from '../guide/tourTarget.ts'
 import { MAX_TYRE_AGE_LAPS } from './bounds.ts'
 import { benchReducer, newBench, sameRequest, simulationRequest } from './strategies.ts'
 import { StrategyForm } from './StrategyForm.tsx'
@@ -51,6 +53,7 @@ export function StrategyBench({ client, model, compounds, drivers }: Readonly<Pr
       <button
         type="button"
         className="primary"
+        {...tourTarget('simulator_simulate')}
         disabled={request === null || run.kind === 'running'}
         onClick={request === null ? undefined : () => simulate(request)}
       >
@@ -74,10 +77,16 @@ interface DriverSelectProps {
 }
 
 function DriverSelect({ drivers, value, onChange }: Readonly<DriverSelectProps>) {
+  const selectId = useId()
   return (
-    <label className="field">
-      <span className="label">Driver</span>
-      <select value={value} onChange={(event) => onChange(event.target.value)}>
+    <div className="field" {...tourTarget('simulator_driver')}>
+      <span className="field-head">
+        <label className="label" htmlFor={selectId}>
+          Driver
+        </label>
+        <TermHint term="average_car" />
+      </span>
+      <select id={selectId} value={value} onChange={(event) => onChange(event.target.value)}>
         <option value={AVERAGE_CAR}>The average car of the race</option>
         {drivers.map(({ driverNumber, name }) => (
           <option key={driverNumber} value={driverNumber}>
@@ -85,7 +94,7 @@ function DriverSelect({ drivers, value, onChange }: Readonly<DriverSelectProps>)
           </option>
         ))}
       </select>
-    </label>
+    </div>
   )
 }
 

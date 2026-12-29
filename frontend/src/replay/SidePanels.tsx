@@ -1,3 +1,4 @@
+import { TermHint } from '../guide/TermHint.tsx'
 import type { RaceControlEvent, WeatherEvent } from './fold.ts'
 import { formatClock } from './format.ts'
 import { CATEGORY_LABEL, FLAG_LOOK } from './look.ts'
@@ -54,7 +55,9 @@ export function RaceControlFeed({ messages }: Readonly<{ messages: readonly Race
   return (
     <section className="panel race-control" aria-label="Race control">
       <div className="panel-head">
-        <span className="label">Race control</span>
+        <span className="label">
+          Race control <TermHint term="race_control" />
+        </span>
         <span className="label muted">Newest first</span>
       </div>
       {messages.length === 0 ? (

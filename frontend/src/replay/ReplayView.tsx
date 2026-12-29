@@ -2,6 +2,8 @@ import { useEffect, useReducer, useState } from 'react'
 
 import type { ApiClient } from '../api/client.ts'
 import type { components } from '../api/schema.ts'
+import { TourHost } from '../guide/TourHost.tsx'
+import { tourTarget } from '../guide/tourTarget.ts'
 import { DriverCard } from './DriverCard.tsx'
 import { EMPTY_REPLAY, foldBatch, towerRows } from './fold.ts'
 import { PlaybackBar } from './PlaybackBar.tsx'
@@ -58,6 +60,7 @@ export function ReplayView({
         sessionTime={state.sessionTime}
         link={link}
       />
+      <TourHost tour="replay_watch" />
       {controls.error === null ? null : (
         <p className="notice" role="alert">
           The replay did not change: {controls.error}
@@ -81,7 +84,7 @@ export function ReplayView({
             onAsk={onAsk}
           />
         </div>
-        <aside className="replay-side">
+        <aside className="replay-side" {...tourTarget('replay_side')}>
           <CircuitCard circuit={entry.circuit_short_name} />
           <WeatherPanel weather={state.weather} />
           <RaceControlFeed messages={state.raceControl} />
