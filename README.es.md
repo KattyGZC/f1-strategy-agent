@@ -11,6 +11,7 @@ Reproduce una carrera pasada de Fórmula 1 como si fuera en vivo, prueba estrate
 - **Replay.** Elige un Gran Premio, una sesión y una velocidad de 1x a 60x, y mírala desarrollarse: la torre de tiempos (posición, diferencia, última vuelta, neumático y su edad), el piloto que sigues con sus sectores y trampas de velocidad, el clima y los mensajes de dirección de carrera. Pausa, cambia la velocidad o salta a cualquier vuelta.
 - **Simulador.** Elige una carrera y un piloto, arma hasta 4 estrategias de stints (compuesto, vueltas, edad del neumático) y compara su tiempo total de carrera y un gráfico vuelta a vuelta. Cada resultado dice qué deja fuera el modelo y dónde está extrapolando.
 - **Asistente.** Pregunta por carreras, resultados, estrategias, tiempos de vuelta, clima o el Reglamento Deportivo de la FIA. Claude responde mediante herramientas de solo lectura sobre los mismos datos y el simulador; cada número cita la fila, la simulación o el artículo del reglamento del que salió, y abrir una cita la muestra.
+- **Ayuda.** Cada pantalla tiene un tour corto que se abre en la primera visita y se puede repetir o saltar, los términos que lo necesitan (pit loss, edad del neumático, intervalo...) tienen su definición al lado, y la pestaña Help explica cada pantalla, los términos y lo que la app no hace.
 
 Datos: todas las sesiones de Carrera y Clasificación desde 2023, de [OpenF1](https://openf1.org), y el Reglamento Deportivo de la FIA de cada temporada.
 

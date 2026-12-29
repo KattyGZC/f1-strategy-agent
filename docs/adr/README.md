@@ -34,6 +34,7 @@ One decision per file, numbered in order. An accepted ADR binds the code (`AGENT
 | [0028](0028-a-systemd-timer-runs-the-weekly-refresh.md) | A systemd timer on the host runs the weekly refresh | Accepted |
 | [0029](0029-the-assistant-has-its-own-persistent-redis.md) | The assistant's budget and places live in a Redis of their own, written to disk | Accepted |
 | [0030](0030-grafana-cloud-watches-the-host-and-mails-the-author.md) | Grafana Cloud holds the logs, metrics, uptime check and alerts, and mails the author | Accepted |
+| [0031](0031-the-usage-guide-is-a-tour-a-help-screen-and-term-hints.md) | The usage guide is a react-joyride tour per screen, a Help screen and term hints, from one text catalog | Accepted |
 
 ## Template
 
