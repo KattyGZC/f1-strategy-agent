@@ -2,8 +2,8 @@
 # Deploys one release on the server (ADR 0026), as the deploy user, from the release's own copy.
 # The deploy workflow has already extracted the commit's infra/ into releases/SHA and written
 # .env; this runs deploy.sh on that commit's compose files and, after a good deploy, installs the
-# commit's systemd units and removes every release but the deployed one and the one before it, as
-# deploy.sh does with the images.
+# commit's systemd units, removes every release but the deployed one and the one before it, as
+# deploy.sh does with the images, and calibrates every loaded season with the commit's model.
 #
 # It holds the lock refresh-deployed.sh takes (ADR 0028), so a migration never runs beside a
 # refresh and no release is removed under one. A deploy that finds a refresh running waits for it,
@@ -59,3 +59,13 @@ for directory in "$releases"/*; do
   esac
 done
 echo "release: $sha is live; releases kept:$kept"
+
+# A new CALIBRATION_VERSION reaches every loaded season with the deploy, not a week later with the
+# refresh (ADR 0028, issue #93). The code is live whatever this finds, so a failure rolls nothing
+# back: it fails the release and names the step; the next refresh tries again.
+# shellcheck disable=SC2086 # compose is a command line, split on purpose
+if ! IMAGE_SHA="$sha" $compose run --rm backend python -m f1_strategy.adapters.cli calibrate; then
+  echo "release: $sha is live, but calibrating the loaded seasons failed" >&2
+  exit 1
+fi
+echo "release: every loaded season is calibrated with $sha"

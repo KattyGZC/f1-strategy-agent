@@ -50,10 +50,16 @@ case "$in_progress" in
 esac
 log "the season in progress is $in_progress"
 
-for season in $(seq "${first_season:-$in_progress}" "$in_progress"); do
+seasons="$(seq "${first_season:-$in_progress}" "$in_progress")"
+for season in $seasons; do
   run_step "ingest $season" season --year "$season" --as-of "$as_of"
   run_step "transform $season" transform --year "$season" --as-of "$as_of"
-  run_step "calibrate $season" calibrate --year "$season"
+done
+# Every loaded season, not only those swept: a new CALIBRATION_VERSION reaches the earlier
+# seasons too, and a race whose fingerprint did not change costs nothing (issue #93). It runs
+# before the regulations, which fail on a season the manifest does not list yet.
+run_step "calibrate" calibrate
+for season in $seasons; do
   run_step "ingest-rules $season" rules --year "$season"
   run_step "embed $season" embed --year "$season"
 done
