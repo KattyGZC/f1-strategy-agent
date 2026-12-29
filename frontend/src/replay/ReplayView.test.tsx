@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 import { createApiClient } from '../api/client.ts'
+import { SeenTours } from '../testTours.tsx'
 import {
   abortable,
   API_ORIGIN,
@@ -50,6 +51,7 @@ function renderView(routes: Record<string, Route> = CONTROLS, onLeave = () => {}
       onSimulate={onSimulate}
       onAsk={onAsk}
     />,
+    { wrapper: SeenTours },
   )
   const [stream] = streams.streams
   if (stream === undefined) {
@@ -194,6 +196,7 @@ describe('ReplayView', () => {
         onSimulate={() => {}}
         onAsk={() => {}}
       />,
+      { wrapper: SeenTours },
     )
 
     expect(screen.queryByRole('article', { name: 'Selected driver' })).not.toBeInTheDocument()

@@ -19,6 +19,7 @@ export default defineConfig({
         'src/api/schema.ts',
         'src/test-setup.ts',
         'src/testing.ts',
+        'src/testTours.tsx',
         'src/**/*.test.{ts,tsx}',
       ],
       thresholds: { lines: 90, branches: 90, functions: 90, statements: 90 },

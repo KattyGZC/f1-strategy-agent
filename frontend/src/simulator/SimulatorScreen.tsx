@@ -4,6 +4,8 @@ import type { ApiClient } from '../api/client.ts'
 import { failureMessage, UNREACHABLE } from '../api/errors.ts'
 import type { components } from '../api/schema.ts'
 import { formatDate } from '../format.ts'
+import { TourHost } from '../guide/TourHost.tsx'
+import { tourTarget } from '../guide/tourTarget.ts'
 import { RaceSetup } from './RaceSetup.tsx'
 
 type Race = components['schemas']['RaceResponse']
@@ -86,7 +88,8 @@ function Simulator({ client, races, request }: Readonly<SimulatorProps>) {
           Pick a race the model was calibrated on and up to four strategies. Every lap time is the
           model&apos;s prediction for that race, and every stop costs its measured pit loss.
         </p>
-        <label className="field">
+        <TourHost tour="simulator" />
+        <label className="field" {...tourTarget('simulator_race')}>
           <span className="label">Race</span>
           <select
             value={chosen.session_key}

@@ -1,4 +1,5 @@
 import type { ReplaySpeed } from '../api/closedSets.ts'
+import { tourTarget } from '../guide/tourTarget.ts'
 import { GoToLap } from './GoToLap.tsx'
 import { SpeedButtons } from './SpeedButtons.tsx'
 import type { Playback } from './usePlayback.ts'
@@ -27,7 +28,7 @@ export function PlaybackBar({
 }: Readonly<Props>) {
   const playing = playback.status === 'playing'
   return (
-    <div className="playback">
+    <div className="playback" {...tourTarget('replay_playback')}>
       <button
         type="button"
         className="chip play"

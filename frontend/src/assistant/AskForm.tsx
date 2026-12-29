@@ -1,6 +1,7 @@
 import { useId, useState, type FormEvent } from 'react'
 
 import type { components } from '../api/schema.ts'
+import { tourTarget } from '../guide/tourTarget.ts'
 
 type Suggestion = components['schemas']['SuggestionResponse']
 
@@ -29,7 +30,12 @@ export function AskForm({ maxChars, suggestions, busy, onAsk }: Readonly<Props>)
 
   return (
     <form className="ask-form panel" onSubmit={submit}>
-      <div className="chips" role="group" aria-label="Suggested questions">
+      <div
+        className="chips"
+        role="group"
+        aria-label="Suggested questions"
+        {...tourTarget('assistant_suggestions')}
+      >
         {suggestions.map((suggestion) => (
           <button
             key={suggestion.suggestion_id}
@@ -42,7 +48,7 @@ export function AskForm({ maxChars, suggestions, busy, onAsk }: Readonly<Props>)
           </button>
         ))}
       </div>
-      <label className="field">
+      <label className="field" {...tourTarget('assistant_question')}>
         <span className="label">Your question</span>
         <textarea
           value={question}

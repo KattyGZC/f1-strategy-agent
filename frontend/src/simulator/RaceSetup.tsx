@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react'
 import type { ApiClient } from '../api/client.ts'
 import { failureMessage, UNREACHABLE } from '../api/errors.ts'
 import type { components } from '../api/schema.ts'
+import { TermHint } from '../guide/TermHint.tsx'
+import { tourTarget } from '../guide/tourTarget.ts'
 import { COMPOUND_LOOK } from '../look.ts'
 import { formatSeconds } from '../format.ts'
 import { StrategyBench, type Driver } from './StrategyBench.tsx'
@@ -99,7 +101,11 @@ async function loadSetup(
 function RaceModelPanel({ race, model }: Readonly<{ race: Race; model: RaceModel }>) {
   const { pit_loss: pitLoss, track_temperature: temperature } = model
   return (
-    <aside className="panel race-model" aria-label="The race's model">
+    <aside
+      className="panel race-model"
+      aria-label="The race's model"
+      {...tourTarget('simulator_model')}
+    >
       <span className="label">
         {race.country_name}, {race.circuit_short_name}
       </span>
@@ -107,7 +113,9 @@ function RaceModelPanel({ race, model }: Readonly<{ race: Race; model: RaceModel
       <dl className="facts">
         <dt>Laps</dt>
         <dd className="mono">{model.race_laps}</dd>
-        <dt>Pit loss</dt>
+        <dt>
+          Pit loss <TermHint term="pit_loss" />
+        </dt>
         <dd className="mono">{pitLossFact(pitLoss)}</dd>
         <dt>Track temperature</dt>
         <dd className="mono">
@@ -115,7 +123,9 @@ function RaceModelPanel({ race, model }: Readonly<{ race: Race; model: RaceModel
             ? 'not recorded'
             : `${temperature.min_c} to ${temperature.max_c} °C, median ${temperature.median_c}`}
         </dd>
-        <dt>Model error</dt>
+        <dt>
+          Model error <TermHint term="model_error" />
+        </dt>
         <dd className="mono">{formatSeconds(model.residual_rmse_s)} s per lap</dd>
       </dl>
       <span className="label">Calibrated compounds</span>

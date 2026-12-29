@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import type { ApiClient } from '../api/client.ts'
 import { failureMessage, UNREACHABLE } from '../api/errors.ts'
 import type { components } from '../api/schema.ts'
+import { TourHost } from '../guide/TourHost.tsx'
 import { AnswerPanel } from './AnswerPanel.tsx'
 import { AskForm } from './AskForm.tsx'
 import { DeclinedOffer } from './DeclinedOffer.tsx'
@@ -101,6 +102,7 @@ function Assistant({ client, maxChars, suggestions, loadExample }: Readonly<Assi
           The assistant looks the facts up in the race data before it answers. Every number links to
           the row it came from.
         </p>
+        <TourHost tour="assistant" />
       </section>
       <AskForm
         maxChars={maxChars}

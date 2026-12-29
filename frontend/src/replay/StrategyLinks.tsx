@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 
 import type { ApiClient } from '../api/client.ts'
+import { tourTarget } from '../guide/tourTarget.ts'
 
 /** Whether the replayed session is among the races the Simulator can run. */
 type Calibration = 'checking' | 'calibrated' | 'not-calibrated' | 'unknown'
@@ -16,7 +17,7 @@ export function StrategyLinks({ client, sessionKey, onSimulate, onAsk }: Readonl
   const calibration = useCalibration(client, sessionKey)
 
   return (
-    <section className="panel strategy" aria-label="Strategy">
+    <section className="panel strategy" aria-label="Strategy" {...tourTarget('replay_links')}>
       <span className="label">Strategy</span>
       <p className="muted">
         Compare pit strategies on a calibrated race in the Simulator, or ask the Assistant about any

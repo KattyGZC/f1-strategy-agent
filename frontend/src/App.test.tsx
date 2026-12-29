@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { createApiClient } from './api/client.ts'
@@ -15,8 +15,15 @@ import {
   RACE_MODEL,
   RECORDING,
   REPLAY,
+  memoryStorage,
   SESSION,
 } from './testing.ts'
+import { GLOSSARY, TERMS, TOURS } from './guide/content.ts'
+import { storageKey } from './guide/tourState.ts'
+
+function seenStorage() {
+  return memoryStorage(Object.fromEntries(TOURS.map((tour) => [storageKey(tour), 'seen'])))
+}
 
 const API = {
   'GET /api/health': () => json({ status: 'ok', image_sha: 'local' }),
@@ -29,7 +36,7 @@ const API = {
   'GET /assistant-example.json': () => json(RECORDING),
 }
 
-function renderApp(hash = '', routes: typeof API = API) {
+function renderApp(hash = '', routes: typeof API = API, storage = seenStorage()) {
   window.location.hash = hash
   const api = fakeApi(routes)
   render(
@@ -37,6 +44,7 @@ function renderApp(hash = '', routes: typeof API = API) {
       apiClient={createApiClient(API_ORIGIN, api.fetchImpl)}
       openStream={fakeStreams().open}
       loadExample={exampleLoader(API_ORIGIN, api.fetchImpl)}
+      storage={storage}
     />,
   )
   return api.requests
@@ -149,6 +157,10 @@ describe('App', () => {
     expect(await screen.findByRole('tab', { name: 'Replay', selected: true })).toHaveFocus()
 
     fireEvent.keyDown(replay, { key: 'End' })
+    const help = await screen.findByRole('tab', { name: 'Help', selected: true })
+    expect(help).toHaveFocus()
+
+    fireEvent.keyDown(help, { key: 'ArrowLeft' })
     const assistant = await screen.findByRole('tab', { name: 'Assistant', selected: true })
     expect(assistant).toHaveFocus()
 
@@ -161,5 +173,42 @@ describe('App', () => {
     expect(fireEvent.keyDown(replay, { key: 'a' })).toBe(true)
     expect(replay).toHaveAttribute('aria-selected', 'true')
     expect(window.location.hash).toBe('#/replay')
+  })
+
+  it('opens the tour of the screen a first visit lands on', async () => {
+    renderApp('', API, memoryStorage())
+
+    const card = await screen.findByRole('alertdialog')
+    expect(within(card).getByRole('heading')).toHaveTextContent('Relive a race')
+  })
+
+  it('opens the help from its hash: the screens, every term and the limits', () => {
+    renderApp('#/help')
+
+    expect(screen.getByRole('heading', { name: 'How to use this site' })).toBeVisible()
+    for (const name of ['Replay', 'Simulator', 'Assistant']) {
+      expect(screen.getByRole('region', { name })).toBeVisible()
+    }
+    expect(screen.getAllByRole('term').map((term) => term.textContent)).toEqual(
+      TERMS.map((term) => GLOSSARY[term].name),
+    )
+    expect(screen.getAllByRole('definition').map((each) => each.textContent)).toEqual(
+      TERMS.map((term) => GLOSSARY[term].definition),
+    )
+    expect(screen.getByRole('heading', { name: 'What it does not do' })).toBeVisible()
+  })
+
+  it.each([
+    ['Simulator', 'Pick a race'],
+    ['Replay', 'Relive a race'],
+    ['Assistant', 'Ask about a past race'],
+  ])('takes the %s tour again from the help, though it was seen', async (name, title) => {
+    renderApp('#/help')
+
+    fireEvent.click(screen.getByRole('button', { name: `Take the tour: ${name}` }))
+
+    expect(await screen.findByRole('tab', { name, selected: true })).toBeVisible()
+    const card = await screen.findByRole('alertdialog')
+    expect(within(card).getByRole('heading')).toHaveTextContent(title)
   })
 })

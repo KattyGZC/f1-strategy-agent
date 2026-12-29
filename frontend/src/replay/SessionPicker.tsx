@@ -5,6 +5,8 @@ import { REPLAY_SPEEDS, type ReplaySpeed } from '../api/closedSets.ts'
 import { failureMessage, UNREACHABLE } from '../api/errors.ts'
 import type { components } from '../api/schema.ts'
 import { formatDate } from '../format.ts'
+import { TourHost } from '../guide/TourHost.tsx'
+import { tourTarget } from '../guide/tourTarget.ts'
 import { SpeedButtons } from './SpeedButtons.tsx'
 
 type Session = components['schemas']['SessionResponse']
@@ -82,13 +84,15 @@ function Picker({ sessions, starting, onStart }: Readonly<PickerProps>) {
           Pick a Grand Prix and a session. The timing, the weather and race control play back in the
           order they happened.
         </p>
+        <TourHost tour="replay_picker" />
         <div className="meetings">
-          {byMeeting(sessions).map((meeting) => (
+          {byMeeting(sessions).map((meeting, index) => (
             <MeetingCard
               key={meeting[0].meeting_key}
               sessions={meeting}
               chosen={chosen}
               onChoose={setChosen}
+              first={index === 0}
             />
           ))}
         </div>
@@ -113,14 +117,17 @@ function ReadyPanel({ session, starting, onStart }: Readonly<ReadyProps>) {
       <p className="muted">
         {session.session_name}, {session.circuit_short_name}, {formatDate(session.date_start)}
       </p>
-      <span className="label">Playback speed</span>
-      <SpeedButtons speed={speed} disabled={starting} onSpeed={setSpeed} />
-      <p className="muted small">
-        At 60x a two-hour race plays in about two minutes; 1x is real time.
-      </p>
+      <div className="ready-speed" {...tourTarget('replay_speed')}>
+        <span className="label">Playback speed</span>
+        <SpeedButtons speed={speed} disabled={starting} onSpeed={setSpeed} />
+        <p className="muted small">
+          At 60x a two-hour race plays in about two minutes; 1x is real time.
+        </p>
+      </div>
       <button
         type="button"
         className="primary"
+        {...tourTarget('replay_start')}
         disabled={starting}
         onClick={() => onStart(session.session_key, speed)}
       >
@@ -138,12 +145,18 @@ interface CardProps {
   sessions: Sessions
   chosen: Session
   onChoose(session: Session): void
+  /** The first card is the one the tour points at. */
+  first: boolean
 }
 
-function MeetingCard({ sessions, chosen, onChoose }: Readonly<CardProps>) {
+function MeetingCard({ sessions, chosen, onChoose, first }: Readonly<CardProps>) {
   const [meeting] = sessions
   return (
-    <article className="panel meeting" aria-current={meeting.meeting_key === chosen.meeting_key}>
+    <article
+      className="panel meeting"
+      aria-current={meeting.meeting_key === chosen.meeting_key}
+      {...(first ? tourTarget('replay_sessions') : {})}
+    >
       <span className="label">
         {meeting.country_name}, {formatDate(meeting.date_start)}
       </span>

@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import type { DriverTiming, SessionDriver } from './fold.ts'
 import { formatLapTime, formatSeconds } from '../format.ts'
 import { formatGap, formatOptional, formatPitLap } from './format.ts'
+import { tourTarget } from '../guide/tourTarget.ts'
 import { TyreBadge } from './TyreBadge.tsx'
 
 interface Props {
@@ -13,7 +14,11 @@ interface Props {
 export function DriverCard({ driver, timing }: Readonly<Props>) {
   const lap = timing.lastLap
   return (
-    <article className="panel driver-card" aria-label="Selected driver">
+    <article
+      className="panel driver-card"
+      aria-label="Selected driver"
+      {...tourTarget('replay_driver')}
+    >
       <header>
         <span className="team team--tall" style={{ backgroundColor: `#${driver.team_colour}` }} />
         <div>
