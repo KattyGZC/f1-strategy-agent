@@ -52,6 +52,7 @@ from f1_strategy.domain.assistant import (
     spaced_readings,
 )
 from f1_strategy.domain.clean import CleanRow, DriverSession, RaceControlCategory, SessionResult
+from f1_strategy.domain.clean_laps import pit_in_laps
 from f1_strategy.domain.rules import RuleChunk, RuleEdition, edition_in_force, latest_edition
 from f1_strategy.domain.strategy import (
     DriverNotCalibratedError,
@@ -204,10 +205,14 @@ class DriverStrategy:
         if race.driver is None:
             return _not_a_driver(session_key, driver_number)
         rows = _Rows(race.race, (race.driver,))
+        stops = {lap_number for _, lap_number in pit_in_laps(race.laps)}
         sources = (
             *(rows.source(RowTable.STINT, stint, ("driver_number", "stint_number"))
               for stint in race.stints),
-            *(rows.source(RowTable.PIT, pit, ("driver_number", "lap_number")) for pit in race.pits),
+            *(rows.source(RowTable.LAP, lap, ("driver_number", "lap_number"))
+              for lap in race.laps if lap.lap_number in stops or lap.lap_number - 1 in stops),
+            *(rows.source(RowTable.PIT, pit, ("driver_number", "lap_number"))
+              for pit in race.pits if pit.lap_number in stops),
         )  # fmt: skip
         if not sources:
             return Empty(

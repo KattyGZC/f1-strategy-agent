@@ -104,7 +104,10 @@ TOOL_DESCRIPTIONS: Mapping[ToolName, str] = {
     ),
     ToolName.DRIVER_STRATEGY: (
         "One driver's stints (compound, first and last lap, tyre age at the start) and pit stops"
-        " (lap and duration) in one race."
+        " in one race. Each stop is two laps: the lap the driver ended in the pit lane, which is"
+        " the lap of the stop, and the out-lap after it, which left the pit lane. The source's"
+        " pit stop row follows, with the time in the pit lane and stationary, where it recorded"
+        " one for that lap."
     ),
     ToolName.LAP_TIMES: (
         "One driver's laps from from_lap to to_lap, both included, in one race: lap and sector"
